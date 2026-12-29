@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "tr.teslay.mod.mixin",
+  "compatibilityLevel": "JAVA_${java}",
+  "client": [${mixins}],
+  "injectors": { "defaultRequire": 1 }
+}

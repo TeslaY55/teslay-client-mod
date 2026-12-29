@@ -1,0 +1,214 @@
+buildscript {
+    repositories {
+        maven { url = "https://maven.fabricmc.net/" }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    dependencies { classpath "net.fabricmc:fabric-loom:${mc.startsWith('26') ? new_loom_version : loom_version}" }
+}
+
+// One jar per Minecraft version: gradle -Pmc=<file in versions>. The shared part (core) is plain Java 8 without Minecraft.
+def folder = file("versions")
+def of = new Properties()
+file("${folder}/${mc}.properties").withInputStream { of.load(it) }
+def source = file(of.source ?: 'modern')
+// From 26.1 on Minecraft has its real names: nothing to map.
+def named = Integer.parseInt(of.java) >= 25
+apply plugin: named ? 'net.fabricmc.fabric-loom' : 'fabric-loom'
+// Mojang builds some libraries itself (26.x).
+repositories {
+    maven { url = 'https://libraries.minecraft.net/' }
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+}
+if (of.yarn) {
+    repositories { maven { url = 'https://maven.legacyfabric.net/' } }
+    loom.intermediaryUrl = 'https://maven.legacyfabric.net/net/legacyfabric/intermediary/%1$s/intermediary-%1$s-v2.jar'
+}
+
+// 1.21.4 -> 12104, 26.3 -> 260300: what "//#if MC >= ..." in the sources compares with.
+def parts = of.minecraft_version.tokenize('.')*.toInteger() + [0, 0]
+def number = parts[0] == 1 ? 10000 + parts[1] * 100 + parts[2] : parts[0] * 10000 + parts[1] * 100 + parts[2]
+
+def holds = { String test ->
+    test.split('&&').every { part ->
+        def words = part.trim().split(' +')
+        def other = words[2].toInteger()
+        words[1] == '>=' ? number >= other : number < other
+    }
+}
+def chosen = { String text ->
+    def open = []
+    text.readLines().collect { line ->
+        def word = line.trim()
+        if (word.startsWith('//#if ')) {
+            def yes = holds(word.substring(6))
+            open << [now: yes, done: yes]
+        } else if (word.startsWith('//#elseif ')) {
+            def yes = !open[-1].done && holds(word.substring(10))
+            open[-1] = [now: yes, done: open[-1].done || yes]
+        } else if (word == '//#else') {
+            open[-1] = [now: !open[-1].done, done: true]
+        } else if (word == '//#endif') {
+            open.remove(open.size() - 1)
+        } else if (open.every { it.now }) {
+            return line
+        }
+        return ''
+    }.join('\n') + '\n'
+}
+def choose = { String name, String from ->
+    tasks.register(name) {
+        def input = new File(source, from)
+        def output = file("build/${mc}/chosen/${name}")
+        inputs.dir input
+        inputs.property 'number', number
+        inputs.file 'build.gradle'
+        outputs.dir output
+        doLast {
+            delete output
+            input.eachFileRecurse(groovy.io.FileType.FILES) { one ->
+                def target = new File(output, input.toPath().relativize(one.toPath()).toString())
+                target.parentFile.mkdirs()
+                target.setText(chosen(one.getText('UTF-8')), 'UTF-8')
+            }
+        }
+    }
+}
+def chooseMain = choose('chooseMain', 'main/java')
+def chooseTest = choose('chooseTest', 'testmod/java')
+
+version = project.mod_version
+group = 'tr.teslay'
+base { archivesName = "teslay-mod-mc${mc}" }
+layout.buildDirectory = file("build/${mc}")
+
+dependencies {
+    minecraft "com.mojang:minecraft:${of.minecraft_version}"
+    if (named) {
+        implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    } else {
+        mappings of.yarn ? "net.legacyfabric:yarn:${of.yarn}:v2" : loom.officialMojangMappings()
+        modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    }
+}
+
+// The mods that let one game version play a bot of another lie in the jar, unchanged, inside a mod of their own: where they
+// cannot run (too old a Java, ViaFabricPlus) Fabric leaves all of them out and the game starts all the same.
+def listed = new Properties()
+file('translators.properties').withInputStream { listed.load(it) }
+def bundled = of.translators ? (listed[of.translators] + ' ' + of.api).split(' ').collect { it.split(':') } : []
+configurations { translators { transitive = false } }
+dependencies { bundled.each { translators "maven.modrinth:${it[0]}:${it[1]}" } }
+
+def modOf = { File jar ->
+    new java.util.zip.ZipFile(jar).withCloseable { new groovy.json.JsonSlurper().parse(it.getInputStream(it.getEntry('fabric.mod.json')), 'UTF-8') }
+}
+def packTranslators = tasks.register('packTranslators') {
+    def output = file("build/${mc}/translators")
+    inputs.files configurations.translators
+    inputs.files 'translators.properties', 'build.gradle'
+    outputs.dir output
+    doLast {
+        delete output
+        def jars = new File(output, 'META-INF/jars')
+        jars.mkdirs()
+        configurations.translators.each { jar ->
+            def hash = java.security.MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString()
+            if (!bundled.any { it[2] == hash }) throw new GradleException("${jar.name} is not the file that was chosen: ${hash}")
+            def mod = modOf(jar)
+            if (mod.id != 'fabric-api') {
+                java.nio.file.Files.copy(jar.toPath(), new File(jars, "${mod.id}.jar").toPath())
+                return
+            }
+            // Only the parts of Fabric API the translators ask for.
+            def pieces = new File(temporaryDir, 'api')
+            delete pieces
+            copy {
+                from(zipTree(jar)) { include 'META-INF/jars/*.jar' }
+                into pieces
+            }
+            def known = fileTree(pieces).files.collectEntries { [modOf(it).id, it] }
+            def wanted = ['fabric-resource-loader-v0', 'fabric-permission-api-v1'].findAll { known[it] }
+            for (int i = 0; i < wanted.size(); i++) {
+                modOf(known[wanted[i]]).depends?.keySet()?.each { if (known[it] && !wanted.contains(it)) wanted << it }
+            }
+            wanted.each { java.nio.file.Files.copy(known[it].toPath(), new File(jars, "${it}.jar").toPath()) }
+        }
+        new File(output, 'fabric.mod.json').setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([
+            schemaVersion: 1, id: 'teslay-translators', version: project.version.toString(), name: 'TeslaY: translators',
+            description: 'ViaFabric, ViaBackwards and ViaRewind by the ViaVersion team, unchanged. They let you play a bot whose Minecraft version differs from yours.',
+            license: 'GPL-3.0', environment: 'client', depends: [java: of.translators == 'legacy' ? '>=8' : '>=17'],
+            jars: jars.listFiles().sort().collect { [file: "META-INF/jars/${it.name}".toString()] },
+            custom: [modmenu: [parent: 'teslay', badges: ['library']]]
+        ])), 'UTF-8')
+    }
+}
+def translatorsJar = tasks.register('translatorsJar', Jar) {
+    from packTranslators
+    archiveFileName = 'teslay-translators.jar'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+    preserveFileTimestamps = false
+}
+
+// The driver of the automatic tests is not part of the published sources.
+def tested = new File(source, 'testmod/java').exists()
+
+sourceSets {
+    core { java.srcDirs = ['core/src/main/java'] }
+    stubs { java.srcDirs = [new File(source, 'stubs')] }
+    main {
+        java.srcDirs = [chooseMain]
+        resources.srcDirs = ['common']
+    }
+    if (tested) testmod {
+        java.srcDirs = [chooseTest]
+        resources.srcDirs = ['testmod']
+    }
+}
+configurations { coreCompileOnly.extendsFrom compileOnly }
+dependencies {
+    coreCompileOnly 'com.google.code.gson:gson:2.2.4'
+}
+sourceSets.stubs.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.main.compileClasspath += sourceSets.core.output + sourceSets.stubs.output
+if (tested) sourceSets.testmod.compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+
+processResources {
+    def values = [version: project.version, java: of.java, range: of.range, loader: of.loader ?: '0.16.0',
+        jars: bundled ? '{ "file": "META-INF/jars/teslay-translators.jar" }' : '']
+    values.mixins = new File(source, 'main/java/tr/teslay/mod/mixin').listFiles().findAll { chosen(it.getText('UTF-8')).contains('@Mixin') }
+        .collect { '"' + it.name.replace('.java', '') + '"' }.sort().join(', ')
+    inputs.properties values
+    filesMatching(['fabric.mod.json', 'teslay.mixins.json']) { expand values }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = Integer.parseInt(of.java)
+}
+compileCoreJava { options.release = 8 }
+if (tested) compileTestmodJava { options.release = of.yarn ? 8 : Math.max(21, Integer.parseInt(of.java)) }
+
+jar {
+    from sourceSets.core.output
+    from('LICENSE') { rename { 'LICENSE-teslay-mod' } }
+    from 'THIRD-PARTY.md'
+    if (bundled) from(translatorsJar) { into 'META-INF/jars' }
+}
+
+if (tested) tasks.register('testmodJar', Jar) {
+    from sourceSets.testmod.output
+    archiveClassifier = named ? 'testmod' : 'testmod-dev'
+    destinationDirectory = layout.buildDirectory.dir(named ? 'testlibs' : 'devlibs')
+}
+
+if (tested && !named) tasks.register('remapTestmodJar', net.fabricmc.loom.task.RemapJarTask) {
+    dependsOn testmodJar
+    inputFile = tasks.testmodJar.archiveFile
+    archiveClassifier = 'testmod'
+    destinationDirectory = layout.buildDirectory.dir('testlibs')
+    addNestedDependencies = false
+}

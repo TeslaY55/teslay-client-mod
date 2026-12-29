@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "teslay",
+  "version": "${version}",
+  "name": "TeslaY",
+  "description": "TeslaY Client botlarını kendi Minecraft'ından yönet: Discord hesabını bağla, botlarını başlat, durdur, oluştur ve onları kendin oyna.",
+  "authors": ["TeslaY Projects"],
+  "contact": { "homepage": "https://teslay.com.tr", "sources": "https://github.com/TeslaY55/teslay-client-mod" },
+  "license": "GPL-3.0-only",
+  "icon": "assets/teslay/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["tr.teslay.mod.TeslayMod"],
+    "modmenu": ["tr.teslay.mod.ModMenuEntry"]
+  },
+  "mixins": ["teslay.mixins.json"],
+  "jars": [${jars}],
+  "depends": { "fabricloader": ">=${loader}", "minecraft": "${range}" },
+  "suggests": { "modmenu": "*" }
+}
