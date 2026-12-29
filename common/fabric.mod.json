@@ -10,7 +10,7 @@
   "icon": "assets/teslay/icon.png",
   "environment": "client",
   "entrypoints": {
-    "client": ["tr.teslay.mod.TeslayMod"],
+    "client": ["tr.teslay.mod.FabricEntry"],
     "modmenu": ["tr.teslay.mod.ModMenuEntry"]
   },
   "mixins": ["teslay.mixins.json"],

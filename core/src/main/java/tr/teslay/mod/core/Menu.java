@@ -620,7 +620,10 @@ public final class Menu extends Board {
         if (bot.protocol == game) {
             return "";
         }
-        return !this.hub.platform.translates() ? Via.needsJava() ? "tip.translatejava" : "tip.translate" : Via.knows(game, bot.protocol) ? "" : "tip.translateold";
+        if (this.hub.platform.translates()) {
+            return Via.knows(game, bot.protocol) ? "" : "tip.translateold";
+        }
+        return Via.FORGE ? "tip.translateforge" : Via.needsJava() ? "tip.translatejava" : "tip.translate";
     }
 
     // the page "Durum"
@@ -1081,8 +1084,7 @@ public final class Menu extends Board {
 
     private void play(Bot bot) {
         try {
-            boolean via = bot.protocol != this.hub.platform.protocol() && Via.allow();
-            this.hub.platform.join(via ? Via.host(bot.protocol) : "127.0.0.1", Door.open(this.hub, bot), bot);
+            this.hub.platform.join(Via.host(this.hub.platform.protocol(), bot.protocol), Door.open(this.hub, bot), bot);
         } catch (IOException error) {
             note(Texts.of("e.offline"), true);
         }

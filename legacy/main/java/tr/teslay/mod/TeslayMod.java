@@ -4,8 +4,6 @@ import java.awt.Desktop;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ConnectScreen;
 import net.minecraft.client.gui.screen.DisconnectedScreen;
@@ -25,16 +23,18 @@ import tr.teslay.mod.core.Platform;
 import tr.teslay.mod.core.Teslay;
 import tr.teslay.mod.core.Texts;
 
-public final class TeslayMod implements ClientModInitializer, Platform {
+public final class TeslayMod implements Platform {
     public static final KeyBinding OPEN = new KeyBinding("TeslaY Client", Keyboard.KEY_Z, "key.categories.misc");
 
     static final Logger LOG = LogManager.getLogger("TeslaY");
     /** The address the game knows the bot by that it joined last. */
     private static String door = "";
+    private static String minecraft = "";
 
-    @Override
-    public void onInitializeClient() {
-        Teslay.start(this);
+    /** Called by the entry of the mod loader. */
+    static void launch(String version) {
+        minecraft = version;
+        Teslay.start(new TeslayMod());
     }
 
     public static Screen shown() {
@@ -58,7 +58,7 @@ public final class TeslayMod implements ClientModInitializer, Platform {
 
     @Override
     public Path folder() {
-        return FabricLoader.getInstance().getConfigDir();
+        return MinecraftClient.getInstance().runDirectory.toPath().resolve("config");
     }
 
     @Override
@@ -68,7 +68,7 @@ public final class TeslayMod implements ClientModInitializer, Platform {
 
     @Override
     public int protocol() {
-        switch (FabricLoader.getInstance().getModContainer("minecraft").get().getMetadata().getVersion().getFriendlyString()) {
+        switch (minecraft) {
             case "1.12.2": return 340;
             case "1.12.1": return 338;
             case "1.12": return 335;
@@ -85,7 +85,7 @@ public final class TeslayMod implements ClientModInitializer, Platform {
 
     @Override
     public boolean translates() {
-        return FabricLoader.getInstance().isModLoaded("viafabric");
+        return Translators.PRESENT;
     }
 
     @Override

@@ -1,0 +1,24 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "GPL-3.0-only"
+
+[[mods]]
+modId = "teslay"
+version = "${version}"
+displayName = "TeslaY"
+displayURL = "https://teslay.com.tr"
+authors = "TeslaY Projects"
+logoFile = "assets/teslay/icon.png"
+displayTest = "IGNORE_ALL_VERSION"
+description = "TeslaY Client botlarını kendi Minecraft'ından yönet: Discord hesabını bağla, botlarını başlat, durdur, oluştur ve onları kendin oyna."
+
+[[mixins]]
+config = "teslay.mixins.json"
+
+[[dependencies.teslay]]
+modId = "minecraft"
+mandatory = true
+type = "required"
+versionRange = "${range}"
+ordering = "NONE"
+side = "CLIENT"

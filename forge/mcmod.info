@@ -1,0 +1,10 @@
+[{
+  "modid": "teslay",
+  "name": "TeslaY",
+  "description": "TeslaY Client botlarını kendi Minecraft'ından yönet: Discord hesabını bağla, botlarını başlat, durdur, oluştur ve onları kendin oyna.",
+  "version": "${version}",
+  "mcversion": "${minecraft}",
+  "url": "https://teslay.com.tr",
+  "authorList": ["TeslaY Projects"],
+  "logoFile": "assets/teslay/icon.png"
+}]

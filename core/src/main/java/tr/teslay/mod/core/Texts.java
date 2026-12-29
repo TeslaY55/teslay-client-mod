@@ -41,6 +41,7 @@ public final class Texts {
         put("offline.bot", "Kapalı", "Off");
         put("tip.rejoin", "Oynayabilmen için bot bir kez yeniden bağlanmalı.", "To be played, the bot has to join once more.");
         put("tip.translate", "Bot {0} sürümünde ve bu Minecraft sürümünde çevirici yok. Oynamak için Minecraft'ı {0} ya da 1.21.11 ile aç.", "The bot is on {0} and there is no translator for this Minecraft version. Open Minecraft {0} or 1.21.11 to play it.");
+        put("tip.translateforge", "Bot {0} sürümünde. Oynamak için ViaForge modunu da kur ya da Minecraft'ı {0} ile aç.", "The bot is on {0}. Install the mod ViaForge too, or open Minecraft {0}, to play it.");
         put("tip.translatejava", "Bot {0} sürümünde. Oynamak için Minecraft'ı Java 17 ya da daha yenisiyle aç.", "The bot is on {0}. Start Minecraft with Java 17 or newer to play it.");
         put("tip.translateold", "Bot {0} sürümünde. Çevirici, bu Minecraft'tan o sürüme geçemiyor. Minecraft'ı daha yeni bir sürümle aç.", "The bot is on {0}. The translator cannot go from this Minecraft to that version. Open a newer Minecraft.");
         put("tip.busy", "Bot şu an başka yerden oynanıyor.", "Somebody plays this bot already.");

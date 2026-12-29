@@ -1,8 +1,6 @@
 package tr.teslay.mod;
 
 import java.nio.file.Path;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -41,7 +39,7 @@ import tr.teslay.mod.core.Platform;
 import tr.teslay.mod.core.Teslay;
 import tr.teslay.mod.core.Texts;
 
-public final class TeslayMod implements ClientModInitializer, Platform {
+public final class TeslayMod implements Platform {
     static final Logger LOG = LogManager.getLogger("TeslaY");
     /** The address the game knows the bot by that it joined last. */
     private static String door = "";
@@ -54,9 +52,9 @@ public final class TeslayMod implements ClientModInitializer, Platform {
     public static final KeyMapping OPEN = new KeyMapping("TeslaY Client", GLFW.GLFW_KEY_Z, "key.categories.misc");
     //#endif
 
-    @Override
-    public void onInitializeClient() {
-        Teslay.start(this);
+    /** Called by the entry of the mod loader. NeoForge makes its mods before the game is there: then the first tick does it. */
+    static void launch() {
+        Teslay.start(new TeslayMod());
     }
 
     public static Screen shown() {
@@ -76,6 +74,9 @@ public final class TeslayMod implements ClientModInitializer, Platform {
     }
 
     public static void tick() {
+        if (Teslay.hub() == null) {
+            launch();
+        }
         Parked.tick();
         home();
         while (OPEN.consumeClick()) {
@@ -88,7 +89,7 @@ public final class TeslayMod implements ClientModInitializer, Platform {
 
     @Override
     public Path folder() {
-        return FabricLoader.getInstance().getConfigDir();
+        return Minecraft.getInstance().gameDirectory.toPath().resolve("config");
     }
 
     @Override
@@ -107,7 +108,7 @@ public final class TeslayMod implements ClientModInitializer, Platform {
 
     @Override
     public boolean translates() {
-        return FabricLoader.getInstance().isModLoaded("viafabric");
+        return Translators.PRESENT;
     }
 
     @Override

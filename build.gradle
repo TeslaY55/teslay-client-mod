@@ -131,7 +131,8 @@ def packTranslators = tasks.register('packTranslators') {
                 into pieces
             }
             def known = fileTree(pieces).files.collectEntries { [modOf(it).id, it] }
-            def wanted = ['fabric-resource-loader-v0', 'fabric-permission-api-v1'].findAll { known[it] }
+            // 26.3's resource loader uses the base without asking for it
+            def wanted = ['fabric-api-base', 'fabric-resource-loader-v0', 'fabric-permission-api-v1'].findAll { known[it] }
             for (int i = 0; i < wanted.size(); i++) {
                 modOf(known[wanted[i]]).depends?.keySet()?.each { if (known[it] && !wanted.contains(it)) wanted << it }
             }
@@ -198,6 +199,144 @@ jar {
     from 'THIRD-PARTY.md'
     if (bundled) from(translatorsJar) { into 'META-INF/jars' }
 }
+
+// Forge and NeoForge: one file for both from 1.20.6 on, where they run Minecraft with the names the sources use. Older Forge has names
+// of its own (SRG), and before 1.13 it lacks Mixin, which then lies in the file. The translators are Fabric mods and stay out.
+def srg = number < 12006
+if (srg) {
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = 'https://maven.minecraftforge.net/'; metadataSources { artifact() } } }
+            filter { includeGroup 'de.oceanlabs.mcp' }
+        }
+        exclusiveContent {
+            forRepository { maven { url = 'https://repo.spongepowered.org/repository/maven-public/' } }
+            filter { includeModule 'org.spongepowered', 'mixin' }
+        }
+    }
+    configurations {
+        srgNames
+        ownMixin { transitive = false }
+    }
+    dependencies { srgNames of.yarn ? "de.oceanlabs.mcp:mcp:${of.minecraft_version}:srg@zip" : "de.oceanlabs.mcp:mcp_config:${of.minecraft_version}@zip" }
+    if (of.yarn) dependencies { ownMixin 'org.spongepowered:mixin:0.7.11-20180703.121122-1' }
+}
+def toSrg = { File from, File to ->
+    def owners = [:], members = [:], holder = null
+    new java.util.zip.ZipFile(configurations.srgNames.singleFile).withCloseable { zip ->
+        if (of.yarn) zip.getInputStream(zip.getEntry('joined.srg')).eachLine('UTF-8') { line ->
+            def words = line.split(' ')
+            def cut = { String path -> [path.substring(0, path.lastIndexOf('/')), path.substring(path.lastIndexOf('/') + 1)] }
+            if (words[0] == 'CL:') owners[words[1]] = words[2]
+            if (words[0] == 'FD:') members[cut(words[1]).join(' ')] = cut(words[2])[1]
+            if (words[0] == 'MD:') members[cut(words[1]).join(' ') + words[2]] = cut(words[3])[1]
+        } else zip.getInputStream(zip.getEntry('config/joined.tsrg')).eachLine('UTF-8') { line ->
+            if (line.startsWith('tsrg2') || line.startsWith('\t\t')) return
+            def words = line.trim().split(' ')
+            if (!line.startsWith('\t')) {
+                holder = words[0]
+                owners[holder] = words[1]
+            } else if (words.length > 2 && words[1].startsWith('(')) {
+                members[holder + ' ' + words[0] + words[1]] = words[2]
+            } else {
+                members[holder + ' ' + words[0]] = words[1]
+            }
+        }
+    }
+    def tree = new net.fabricmc.mappingio.tree.MemoryMappingTree()
+    net.fabricmc.mappingio.MappingReader.read(loom.mappingConfiguration.tinyMappings, tree)
+    def official = tree.getNamespaceId('official'), real = tree.getNamespaceId('named')
+    def names = { out ->
+        tree.classes.each { type ->
+            def obf = type.getName(official), name = type.getName(real)
+            if (number < 11700 && owners[obf]) out.acceptClass(name, owners[obf])
+            type.methods.each {
+                def other = members[obf + ' ' + it.getName(official) + it.getDesc(official)]
+                if (other) out.acceptMethod(new net.fabricmc.tinyremapper.IMappingProvider.Member(name, it.getName(real), it.getDesc(real)), other)
+            }
+            type.fields.each {
+                def other = members[obf + ' ' + it.getName(official)]
+                if (other) out.acceptField(new net.fabricmc.tinyremapper.IMappingProvider.Member(name, it.getName(real), it.getDesc(real)), other)
+            }
+        }
+    } as net.fabricmc.tinyremapper.IMappingProvider
+    def remapper = net.fabricmc.tinyremapper.TinyRemapper.newRemapper().withMappings(names)
+        .extension(new net.fabricmc.tinyremapper.extension.mixin.MixinExtension()).build()
+    try {
+        remapper.readClassPath(sourceSets.main.compileClasspath.files.findAll { it.exists() }*.toPath() as java.nio.file.Path[])
+        remapper.readInputs(from.toPath())
+        to.delete()
+        new net.fabricmc.tinyremapper.OutputConsumerPath.Builder(to.toPath()).build().withCloseable { out ->
+            out.addNonClassFiles(from.toPath())
+            remapper.apply(out)
+        }
+    } finally {
+        remapper.finish()
+    }
+}
+// Without this file Forge greets the player with a page of warnings.
+def packInfo = tasks.register('packInfo') {
+    def pack = of.pack as int
+    def output = file("build/${mc}/pack")
+    inputs.property 'pack', pack
+    outputs.dir output
+    doLast {
+        output.mkdirs()
+        def wanted = pack > 64 ? [min_format: pack, max_format: pack] : [pack_format: pack]
+        new File(output, 'pack.mcmeta').setText(groovy.json.JsonOutput.toJson([pack: [description: 'TeslaY Client'] + wanted]), 'UTF-8')
+    }
+}
+def forForge = { String name, String classifier, Closure content ->
+    def plain = tasks.register(name + (srg ? 'Named' : ''), Jar) {
+        content.delegate = delegate
+        content()
+        from packInfo
+        archiveClassifier = classifier + (srg ? '-named' : '')
+        destinationDirectory = layout.buildDirectory.dir(srg ? 'devlibs' : classifier == 'forge' ? 'libs' : 'testlibs')
+    }
+    if (srg) tasks.register(name) {
+        def output = file("build/${mc}/${classifier == 'forge' ? 'libs' : 'testlibs'}/teslay-mod-mc${mc}-${project.version}-${classifier}.jar")
+        inputs.file plain.flatMap { it.archiveFile }
+        inputs.files configurations.srgNames
+        outputs.file output
+        doLast {
+            output.parentFile.mkdirs()
+            toSrg(plain.get().archiveFile.get().asFile, output)
+        }
+    }
+}
+forForge('forgeJar', 'forge') {
+    def range = of.range.tokenize(' ').collect { it.replaceAll('[<>=]', '') }
+    def values = [version: project.version, minecraft: of.minecraft_version, range: range.size() > 1 ? "[${range[0]},${range[1]}]" : "[${range[0]}]"]
+    inputs.properties values
+    from(sourceSets.main.output) {
+        exclude 'fabric.mod.json', '**/FabricEntry.class', '**/ModMenuEntry.class'
+        // The Mixin of Forge knows no Java level after 21.
+        filesMatching('teslay.mixins.json') { filter { it.replace('JAVA_25', 'JAVA_21') } }
+    }
+    from sourceSets.core.output
+    from('LICENSE') { rename { 'LICENSE-teslay-mod' } }
+    from 'THIRD-PARTY.md'
+    if (of.yarn) {
+        from('forge/mcmod.info') { expand values }
+        from({ zipTree(configurations.ownMixin.singleFile) }) {
+            include 'org/**', 'META-INF/services/**', 'LICENSE.txt'
+            rename 'LICENSE.txt', 'LICENSE-mixin.txt'
+        }
+        manifest.attributes TweakClass: 'org.spongepowered.asm.launch.MixinTweaker', TweakOrder: '0', ForceLoadAsMod: 'true',
+            FMLCorePluginContainsFMLMod: 'true'
+    } else {
+        (srg ? ['mods.toml'] : ['mods.toml', 'neoforge.mods.toml']).each { name ->
+            from('forge/META-INF/mods.toml') {
+                into 'META-INF'
+                rename { name }
+                expand values
+            }
+        }
+    }
+    manifest.attributes MixinConfigs: 'teslay.mixins.json'
+}
+if (tested) forForge('forgeTestJar', 'forge-testmod') { from sourceSets.testmod.output }
 
 if (tested) tasks.register('testmodJar', Jar) {
     from sourceSets.testmod.output
