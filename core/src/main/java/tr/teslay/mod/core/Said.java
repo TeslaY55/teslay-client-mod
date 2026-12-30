@@ -2,6 +2,8 @@ package tr.teslay.mod.core;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** A line of the chat in the colours it has in the game, cut into rows. */
 final class Said {
@@ -22,6 +24,12 @@ final class Said {
         }
     }
 
+    /** An older client leaves out the brackets and the seconds. */
+    private static final Pattern CLOCK = Pattern.compile("\\[?(\\d\\d:\\d\\d(?::\\d\\d)?)\\]? ");
+
+    /** The time in front of the line, or empty. */
+    final String clock;
+    private final int body;
     private final StringBuilder text = new StringBuilder();
     private final List<Piece> looks = new ArrayList<>();
     /** The look of every letter of the text. */
@@ -29,6 +37,10 @@ final class Said {
 
     /** {@code look}: RRGGBB, the form, how many letters, ";" and so on; what it does not cover has the plain color. */
     Said(String line, String look, int plain) {
+        Matcher time = CLOCK.matcher(line);
+        boolean timed = time.lookingAt();
+        this.clock = timed ? time.group(1) : "";
+        this.body = timed ? time.end() : 0;
         int at = 0;
         for (String part : look.split(";")) {
             try {
@@ -58,12 +70,13 @@ final class Said {
         }
     }
 
+    /** The rows of what was said, without the time. */
     List<List<Piece>> rows(float room, float size) {
         List<List<Piece>> rows = new ArrayList<>();
-        int start = 0;
+        int start = this.body;
         int space = -1;
         float wide = 0;
-        for (int i = 0; i < this.text.length(); ) {
+        for (int i = start; i < this.text.length(); ) {
             int letter = this.text.codePointAt(i);
             int next = i + Character.charCount(letter);
             if (letter == '\n') {

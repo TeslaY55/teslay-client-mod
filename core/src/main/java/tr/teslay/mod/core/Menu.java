@@ -39,7 +39,11 @@ public final class Menu extends Board {
     private float chatMost;
     private JsonObject chatOf;
     private float chatRoom;
-    private List<List<Said.Piece>> chatRows = new ArrayList<>();
+    private List<Told> chatLines = new ArrayList<>();
+    private float chatTall;
+    private float chatClock;
+    /** Whether the first line has the lit stripe. */
+    private boolean chatLit;
     private float listScroll;
     private float listMost;
     private float bodyScroll;
@@ -747,48 +751,106 @@ public final class Menu extends Board {
         return y;
     }
 
-    private void chat(JsonObject live, float left, float top, float right, float bottom) {
-        if (live != this.chatOf || right - left != this.chatRoom) {
-            this.chatOf = live;
-            this.chatRoom = right - left;
-            this.chatRows = new ArrayList<>();
-            for (JsonElement one : live == null ? new JsonArray() : live.getAsJsonArray("chat")) {
-                JsonObject line = one.getAsJsonObject();
-                String kind = Bot.text(line, "kind");
-                int color = "chat".equals(kind) ? TEXT : "kicked".equals(kind) ? SAID_KICK : "script".equals(kind) ? SAID_SCRIPT : SAID_ONLINE;
-                this.chatRows.addAll(new Said(Bot.text(line, "line"), Bot.text(line, "look"), color).rows(right - left - 10, NORMAL));
+    /** One line of the chat on its stripe. */
+    private static final class Told {
+        final String clock;
+        final List<List<Said.Piece>> rows;
+        final float tall;
+
+        Told(String clock, List<List<Said.Piece>> rows) {
+            this.clock = clock;
+            this.rows = rows;
+            this.tall = rows.size() * 19 + 6;
+        }
+    }
+
+    private static JsonArray said(JsonObject live) {
+        return live == null || !live.has("chat") ? new JsonArray() : live.getAsJsonArray("chat");
+    }
+
+    /** How many of the old lines are gone from the front of the new ones. */
+    private static int gone(JsonArray old, JsonArray now) {
+        for (int gone = 0; gone < old.size(); gone++) {
+            int same = 0;
+            while (gone + same < old.size() && same < now.size() && old.get(gone + same).equals(now.get(same))) {
+                same++;
+            }
+            if (gone + same == old.size()) {
+                return gone;
             }
         }
-        List<List<Said.Piece>> rows = this.chatRows;
-        if (rows.isEmpty()) {
+        return 0;
+    }
+
+    private void tell(JsonObject live, float room) {
+        JsonArray lines = said(live);
+        this.chatLit ^= gone(said(this.chatOf), lines) % 2 == 1;
+        this.chatOf = live;
+        this.chatRoom = room;
+        List<Said> all = new ArrayList<>();
+        this.chatClock = 0;
+        for (JsonElement one : lines) {
+            JsonObject line = one.getAsJsonObject();
+            String kind = Bot.text(line, "kind");
+            int color = "chat".equals(kind) ? TEXT : "kicked".equals(kind) ? SAID_KICK : "script".equals(kind) ? SAID_SCRIPT : SAID_ONLINE;
+            Said said = new Said(Bot.text(line, "line"), Bot.text(line, "look"), color);
+            all.add(said);
+            if (!said.clock.isEmpty()) {
+                this.chatClock = Math.max(this.chatClock, width(said.clock, SMALL, false) + 12);
+            }
+        }
+        this.chatLines = new ArrayList<>();
+        this.chatTall = 0;
+        for (Said said : all) {
+            Told told = new Told(said.clock, said.rows(room - this.chatClock, NORMAL));
+            this.chatLines.add(told);
+            this.chatTall += told.tall;
+        }
+    }
+
+    private void chat(JsonObject live, float left, float top, float right, float bottom) {
+        if (live != this.chatOf || right - left != this.chatRoom) {
+            tell(live, right - left);
+        }
+        if (this.chatLines.isEmpty()) {
             words(Texts.of(live == null ? "loading" : "live.quiet"), left, top + 10, NORMAL, false, DIM);
             this.chatMost = 0;
             return;
         }
-        float tall = bottom - top;
-        this.chatMost = Math.max(0, rows.size() * 19 - tall);
+        this.chatMost = Math.max(0, this.chatTall - (bottom - top));
         this.chatScroll = Math.max(0, Math.min(this.chatMost, this.chatScroll));
-        float start = Math.min(top, bottom - rows.size() * 19) + this.chatScroll;
-        bound(left, top, right, bottom);
-        for (int i = 0; i < rows.size(); i++) {
-            float y = start + i * 19;
-            if (y > top - 19 && y < bottom) {
-                float x = left;
-                for (Said.Piece piece : rows.get(i)) {
-                    float end = x + width(piece.text, NORMAL, piece.is(1));
-                    this.paint.text(piece.text, x, y + 10, NORMAL, piece.is(1), piece.is(2), piece.color);
-                    if (piece.is(4)) {
-                        this.paint.rule(x, y + 16, end, piece.color);
-                    }
-                    if (piece.is(8)) {
-                        this.paint.rule(x, y + 10, end, piece.color);
-                    }
-                    x = end;
+        float y = Math.min(top, bottom - this.chatTall) + this.chatScroll;
+        boolean lit = this.chatLit;
+        bound(left - 8, top, right + 8, bottom);
+        for (Told told : this.chatLines) {
+            if (y > top - told.tall && y < bottom) {
+                if (lit) {
+                    this.paint.box(left - 8, y, right + 8, y + told.tall, 0, HOVER);
+                }
+                words(told.clock, left, y + 13, SMALL, false, DIM);
+                for (int i = 0; i < told.rows.size(); i++) {
+                    row(told.rows.get(i), left + this.chatClock, y + 3 + i * 19);
                 }
             }
+            y += told.tall;
+            lit = !lit;
         }
-        bar(right - 4, top, bottom, this.chatMost - this.chatScroll, this.chatMost);
+        bar(right + 4, top, bottom, this.chatMost - this.chatScroll, this.chatMost);
         free();
+    }
+
+    private void row(List<Said.Piece> row, float x, float y) {
+        for (Said.Piece piece : row) {
+            float end = x + width(piece.text, NORMAL, piece.is(1));
+            this.paint.text(piece.text, x, y + 10, NORMAL, piece.is(1), piece.is(2), piece.color);
+            if (piece.is(4)) {
+                this.paint.rule(x, y + 16, end, piece.color);
+            }
+            if (piece.is(8)) {
+                this.paint.rule(x, y + 10, end, piece.color);
+            }
+            x = end;
+        }
     }
 
     // the settings
