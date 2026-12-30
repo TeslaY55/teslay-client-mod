@@ -44,10 +44,10 @@ final class Said {
 
     private void add(String part, int color, int form) {
         this.looks.add(new Piece("", color, form));
-        Letters letters = Letters.game();
+        Type type = (form & 1) != 0 ? Type.BOLD : Type.PLAIN;
         String[] rows = part.split("\n", -1);
         for (int i = 0; i < rows.length; i++) {
-            String row = (i > 0 ? "\n" : "") + letters.clean(rows[i]);
+            String row = (i > 0 ? "\n" : "") + type.clean(rows[i]);
             for (int n = 0; n < row.length(); n++) {
                 if (this.text.length() == this.of.length) {
                     this.of = java.util.Arrays.copyOf(this.of, this.of.length * 2);
@@ -58,7 +58,7 @@ final class Said {
         }
     }
 
-    List<List<Piece>> rows(float room) {
+    List<List<Piece>> rows(float room, float size) {
         List<List<Piece>> rows = new ArrayList<>();
         int start = 0;
         int space = -1;
@@ -74,7 +74,7 @@ final class Said {
                 i = next;
                 continue;
             }
-            wide += Letters.game().width(new String(Character.toChars(letter)), this.looks.get(this.of[i]).is(1)) * Paint.PX;
+            wide += (this.looks.get(this.of[i]).is(1) ? Type.BOLD : Type.PLAIN).width(new String(Character.toChars(letter)), size);
             if (wide > room && i > start) {
                 boolean word = space > start && !this.text.substring(start, space).trim().isEmpty();
                 rows.add(row(start, word ? space : i));

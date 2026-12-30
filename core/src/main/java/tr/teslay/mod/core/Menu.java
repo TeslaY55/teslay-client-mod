@@ -12,10 +12,7 @@ import java.util.Locale;
 /** The whole menu of the mod: the bots on the left, everything about the chosen one on the right. */
 public final class Menu extends Board {
     private static final float SIDE_WIDE = 236;
-    private static final float ROW = 36 * PX;
-    private static final float LINE = 12 * PX;
-    private static final float SAID = 10 * PX;
-    private static final float ENTRY = 24 * PX;
+    private static final float ROW = 46;
     private static final int LOGO_EDGE = 44;
     private static final String[] TABS = {"tab.live", "tab.general", "tab.link", "tab.scripts", "tab.replies"};
     private static final Paint TITLE = new Paint();
@@ -54,6 +51,7 @@ public final class Menu extends Board {
     private long noteUntil;
     private String sure = "";
     private long sureUntil;
+    private float scale = 1;
     private double ratio = 1;
 
     public Menu(Hub hub, Runnable shut) {
@@ -86,32 +84,33 @@ public final class Menu extends Board {
         paint.image(logo(), left, top, left + side, top + side, LOGO_EDGE, LOGO_EDGE, inner, inner, -1);
     }
 
-    /** How many pixels of the screen one of the menu's is: as big as the menu still has room. */
-    private static int pixel(int wide, int tall) {
-        int nice = Math.round(Math.min(wide / 960f, tall / 540f));
-        int room = (int) Math.min(wide / 630f, tall / 344f);
-        return Math.max(1, Math.max(nice, Math.min(2, room)));
+    private static float scale(int wide, int tall) {
+        float roomy = Math.min(wide / 1140f, tall / 660f);
+        return Math.max(roomy, Math.min(1, Math.min(wide / 760f, tall / 430f)));
     }
 
     /** Left, top, right, bottom in pixels of the screen. */
-    private static int[] corner(int wide, int tall) {
-        int pixel = pixel(wide, tall);
-        return new int[] {wide - 74 * pixel, 6 * pixel, wide - 6 * pixel, 26 * pixel};
+    private static int[] title(int wide, int tall) {
+        float scale = scale(wide, tall);
+        return new int[] {wide - Math.round(114 * scale), Math.round(12 * scale), wide - Math.round(12 * scale), Math.round(48 * scale)};
     }
 
     public static void drawTitleButton(Canvas canvas, int width, int mouseX, int mouseY) {
-        int[] box = corner(canvas.wide(), canvas.tall());
+        int[] box = title(canvas.wide(), canvas.tall());
+        float scale = scale(canvas.wide(), canvas.tall());
         boolean lit = onTitleButton(canvas, width, mouseX, mouseY);
-        TITLE.begin(pixel(canvas.wide(), canvas.tall()), 0, 0, box[2] - box[0], box[3] - box[1]);
-        TITLE.button(0, 0, 68 * PX, TALL, lit ? Skin.LIT : Skin.PLAIN);
-        logo(TITLE, 7 * PX, 3 * PX, 14 * PX);
-        TITLE.text("TeslaY", 27 * PX, TALL / 2, 1, false, false, WHITE);
+        float wide = (box[2] - box[0]) / scale;
+        float tall = (box[3] - box[1]) / scale;
+        TITLE.begin(scale, 0, 0, box[2] - box[0], box[3] - box[1]);
+        TITLE.frame(0, 0, wide, tall, 5, lit ? PURPLE : EDGE, lit ? 0xFF1D1830 : 0xF0110F18);
+        logo(TITLE, 9, 6, 24);
+        TITLE.text("TeslaY", 41, tall / 2, 14, true, TEXT);
         canvas.show("title", TITLE.end(), box[0], box[1]);
     }
 
     public static boolean onTitleButton(Canvas canvas, int width, double x, double y) {
         double ratio = (double) canvas.wide() / Math.max(1, width);
-        int[] box = corner(canvas.wide(), canvas.tall());
+        int[] box = title(canvas.wide(), canvas.tall());
         return x * ratio >= box[0] && x * ratio < box[2] && y * ratio >= box[1] && y * ratio < box[3];
     }
 
@@ -233,45 +232,46 @@ public final class Menu extends Board {
     public void draw(Canvas canvas, int width, int height, int mouseX, int mouseY) {
         int wide = canvas.wide();
         int tall = canvas.tall();
-        int pixel = pixel(wide, tall);
-        float scale = pixel / PX;
-        this.ratio = (double) wide / Math.max(1, width) / scale;
-        canvas.shade(0xA0101010);
-        float w = PX * (int) (Math.min(wide / scale - 28, 1000) / PX);
-        float h = PX * (int) (Math.min(tall / scale - 28, 600) / PX);
-        int x = Math.round((wide - w * scale) / 2);
-        int y = Math.round((tall - h * scale) / 2);
-        float left = x / scale;
-        float top = y / scale;
+        this.scale = scale(wide, tall);
+        this.ratio = (double) wide / Math.max(1, width) / this.scale;
+        canvas.shade(0x90050409);
+        float roomX = wide / this.scale;
+        float roomY = tall / this.scale;
+        float w = Math.min(roomX - 28, 1000);
+        float h = Math.min(roomY - 28, 600);
+        float left = Math.round((roomX - w) / 2);
+        float top = Math.round((roomY - h) / 2);
         float right = left + w;
         float bottom = top + h;
-        this.paint.begin(pixel, x, y, Math.round(w * scale), Math.round(h * scale));
+        int x = Math.round(left * this.scale);
+        int y = Math.round(top * this.scale);
+        this.paint.begin(this.scale, x, y, Math.round(right * this.scale) - x, Math.round(bottom * this.scale) - y);
         frame((float) (mouseX * this.ratio), (float) (mouseY * this.ratio));
         this.floor = bottom - 6;
-        this.paint.panel(left, top, right, bottom);
+        this.paint.frame(left, top, right, bottom, 6, EDGE, BACK);
         Hub.Client client = client();
         if (this.hub.state == Hub.State.UNLINKED) {
             linking(left, top, right, bottom);
         } else if (client == null) {
             nobody(left, top, right, bottom);
         } else {
-            side(client, left + 8 * PX, top + 8 * PX, left + SIDE_WIDE, bottom - 8 * PX);
-            content(client, left + SIDE_WIDE, top, right, bottom);
+            side(client, left + 1, top + 1, left + SIDE_WIDE, bottom - 1);
+            content(client, left + SIDE_WIDE + 1, top, right, bottom);
         }
         popups(left, top, right, bottom);
         long now = System.currentTimeMillis();
         if (now < this.noteUntil) {
-            float half = width(this.note) / 2 + 16;
+            float half = width(this.note, NORMAL, false) / 2 + 16;
             float middle = client == null ? (left + right) / 2 : (left + SIDE_WIDE + right) / 2;
-            this.paint.tip(middle - half, bottom - 46, middle + half, bottom - 16);
-            words(this.note, middle - half + 16, bottom - 31, this.noteBad ? LIGHT_RED : GREEN);
+            this.paint.frame(middle - half, bottom - 48, middle + half, bottom - 14, 4, this.noteBad ? 0xFF7A3A42 : 0xFF2F6B55, 0xFF1D1927);
+            words(this.note, middle - half + 16, bottom - 31, NORMAL, false, TEXT);
         }
         canvas.show("menu", this.paint.end(), x, y);
     }
 
     private void close(float right, float top) {
         boolean lit = over(right - 40, top + 4, right - 4, top + 40);
-        cross(right - 20, top + 20, lit ? RED : SOFT);
+        cross(right - 22, top + 22, 5, lit ? TEXT : DIM);
         hit(right - 40, top + 4, right - 4, top + 40, "close", () -> leaveForm(this.shut));
     }
 
@@ -281,19 +281,19 @@ public final class Menu extends Board {
         float middle = (left + right) / 2;
         float y = (top + bottom) / 2 - 140;
         logo(this.paint, middle - 30, y, 60);
-        centeredTitle(Texts.of("link.title"), left, right, y + 88, TEXT);
-        centered(Texts.of("link.1"), left, right, y + 116, SOFT);
+        centered(Texts.of("link.title"), left, right, y + 88, 20, true, TEXT);
+        centered(Texts.of("link.1"), left, right, y + 116, NORMAL, false, SOFT);
         boolean busy = this.hub.state == Hub.State.CONNECTING;
         field(this.code, "", middle - 130, y + 144, middle + 30, "ABC-123456");
         button(middle + 38, y + 144, middle + 130, Texts.of(busy ? "link.working" : "link.button"), Look.MAIN, !busy && this.code.value().length() >= 8, this::link);
         if (!this.hub.error.isEmpty()) {
             float at = y + 202;
-            for (String line : lines(Texts.reason(this.hub.error), 460)) {
-                centered(line, left, right, at, AMBER);
-                at += LINE;
+            for (String line : lines(Texts.reason(this.hub.error), 460, NORMAL, false)) {
+                centered(line, left, right, at, NORMAL, false, AMBER);
+                at += 18;
             }
             if (this.hub.error.startsWith("net.")) {
-                centered(Texts.of("net.log", "config/teslay-mod-log.txt"), left, right, at + 6, DIM);
+                centered(Texts.of("net.log", "config/teslay-mod-log.txt"), left, right, at + 6, SMALL, false, DIM);
             }
         }
     }
@@ -309,21 +309,21 @@ public final class Menu extends Board {
         logo(this.paint, middle - 26, y, 52);
         boolean failed = this.hub.state == Hub.State.FAILED;
         boolean none = this.hub.clients != null;
-        centeredTitle(Texts.of(none ? "clients.none" : "connecting"), left, right, y + 82, TEXT);
+        centered(Texts.of(none ? "clients.none" : "connecting"), left, right, y + 82, 17, true, TEXT);
         String under = none ? Texts.of("clients.help") : failed ? Texts.reason(this.hub.error) : "";
         float at = y + 108;
-        for (String line : lines(under, 460)) {
-            centered(line, left, right, at, failed && !none ? AMBER : SOFT);
-            at += LINE;
+        for (String line : lines(under, 460, NORMAL, false)) {
+            centered(line, left, right, at, NORMAL, false, failed && !none ? AMBER : SOFT);
+            at += 18;
         }
         String user = "@" + this.hub.user();
-        words(user, left + 22, bottom - 24, SOFT);
-        unlink(left + 36 + width(user), bottom - 24, RED, LINK);
+        words(user, left + 22, bottom - 24, NORMAL, false, DIM);
+        unlink(left + 36 + width(user, NORMAL, false), bottom - 24);
     }
 
-    private void unlink(float left, float middle, int sure, int color) {
+    private void unlink(float left, float middle) {
         boolean asks = asks("unlink");
-        link(left, middle, Texts.of(asks ? "unlink.sure" : "unlink"), asks ? sure : color, () -> sure("unlink", () -> {
+        link(left, middle, Texts.of(asks ? "unlink.sure" : "unlink"), asks ? RED : SOFT, () -> sure("unlink", () -> {
             this.open = "";
             this.form = null;
             this.hub.unlink();
@@ -335,43 +335,45 @@ public final class Menu extends Board {
     // the left side
 
     private void side(Hub.Client client, float left, float top, float right, float bottom) {
-        float head = top + 32 * PX;
-        boolean lit = over(left, top, right, head) || "clients".equals(this.open);
-        this.paint.button(left, top, right, head, lit ? Skin.LIT : Skin.PLAIN);
-        logo(this.paint, left + 7 * PX, top + 5 * PX, 22 * PX);
-        words(fit(this.hub.name(client), right - left - 76), left + 36 * PX, top + 10.5f * PX, WHITE);
-        words(Texts.of("client.bots", client.active, client.total), left + 36 * PX, top + 21.5f * PX, PALE);
-        arrow(right - 14, top + 16 * PX, "clients".equals(this.open), WHITE);
+        this.paint.box(left, top, right, bottom, 5, SIDE);
+        this.paint.box(right - 6, top, right, bottom, 0, SIDE);
+        this.paint.post(right, top, bottom, LINE);
+        float head = top + 58;
+        if (over(left, top, right, head) || "clients".equals(this.open)) {
+            this.paint.box(left, top, right, head, 5, HOVER);
+        }
+        logo(this.paint, left + 14, top + 14, 30);
+        words(fit(this.hub.name(client), right - left - 90, 14, true), left + 56, top + 21, 14, true, TEXT);
+        words(Texts.of("client.bots", client.active, client.total), left + 56, top + 39, SMALL, false, SOFT);
+        arrow(right - 18, top + 29, "clients".equals(this.open), SOFT);
+        this.paint.rule(left, head, right, LINE);
         hit(left, top, right, head, "clients", () -> {
             this.open = "clients";
             this.renamed = "";
         });
         if ("clients".equals(this.open)) {
-            popup(() -> clients(left, head + 3 * PX, right + 60));
+            popup(() -> clients(left + 6, head + 4, right + 60));
         }
         boolean ready = "approved".equals(client.state) && client.bots != null;
-        float find = head + 4 * PX;
-        this.paint.edge(left, find, right, find + TALL, this.focus == this.search || over(left, find, right, find + TALL) ? WHITE : GREY, BLACK);
-        glass(left + 11 * PX, find + TALL / 2, GREY);
-        line(this.search, "search", left + 20 * PX, find, right - 5 * PX, find + TALL, Texts.of("search"));
-        float first = find + TALL + 4 * PX;
-        float last = bottom - TALL - 4 * PX;
-        this.paint.hole(left, first, right, last, DARK);
+        float first = head + 41;
+        float last = bottom - 44;
+        glass(left + 23, head + 20, this.focus == this.search ? SOFT : DIM);
+        line(this.search, "search", left + 40, head + 2, right - 14, head + 39, Texts.of("search"));
+        this.paint.rule(left, head + 40, right, LINE);
         this.listLeft = left;
         this.listRight = right;
         if (ready) {
-            bots(client, left + PX, first + PX, right - PX, last - PX);
+            bots(client, left, first, right, last);
         }
-        String label = Texts.of("new");
-        float add = last + 4 * PX;
-        boolean on = ready && (this.fresh || over(left, add, right, bottom));
-        this.paint.button(left, add, right, bottom, ready ? on ? Skin.LIT : Skin.PLAIN : Skin.OFF);
-        float wide = width(label) + 11 * PX;
-        float from = (left + right - wide) / 2;
-        plus(from + 3.5f * PX, add + TALL / 2, ready ? GREEN : GREY);
-        words(label, from + 11 * PX, add + TALL / 2, ready ? WHITE : GREY);
+        this.paint.rule(left, last, right, LINE);
+        boolean lit = ready && over(left, last + 1, right, bottom);
+        if (lit || this.fresh) {
+            this.paint.box(left, last + 1, right, bottom, 5, this.fresh ? PICKED : HOVER);
+        }
+        plus(left + 28, last + 22, 5, ready ? CYAN : DIM);
+        words(Texts.of("new"), left + 56, last + 22, NORMAL, true, ready ? TEXT : DIM);
         if (ready) {
-            hit(left, add, right, bottom, label, () -> {
+            hit(left, last + 1, right, bottom, Texts.of("new"), () -> {
                 if (!this.fresh) {
                     leaveForm(() -> {
                         this.fresh = true;
@@ -386,23 +388,23 @@ public final class Menu extends Board {
 
     private void clients(float left, float top, float right) {
         List<Hub.Client> all = this.hub.clients;
-        float bottom = top + 3 * PX + all.size() * 45 + 40;
-        this.paint.tip(left, top, right, bottom);
+        float bottom = top + all.size() * 46 + 40;
+        this.paint.frame(left, top, right, bottom, 5, EDGE, 0xFF17141F);
         hit(left, top, right, bottom, "", () -> {});
         for (int i = 0; i < all.size(); i++) {
             Hub.Client one = all.get(i);
-            float y = top + 3 * PX + i * 45;
+            float y = top + 1 + i * 46;
             boolean on = one.id.equals(chosen);
-            if (on || lit(left, y, right, y + 45)) {
-                tipRow(left + PX, y, right - PX, y + 45, on);
+            if (on || lit(left, y, right, y + 46)) {
+                this.paint.box(left + 1, y, right - 1, y + 46, 4, on ? PICKED : HOVER);
             }
             if (one.id.equals(this.renamed)) {
                 field(this.rename, "", left + 8, y + 7, right - 44, this.hub.name(one));
-                done(right - 22, y + 23, GREEN);
-                hit(right - 40, y, right, y + 45, "rename.ok", this::renamed);
+                this.paint.stroke(1.8f, CYAN, right - 28, y + 23, right - 24, y + 27, right - 17, y + 18);
+                hit(right - 40, y, right, y + 46, "rename.ok", this::renamed);
                 continue;
             }
-            hit(left, y, right - 40, y + 45, this.hub.name(one), () -> {
+            hit(left, y, right - 40, y + 46, this.hub.name(one), () -> {
                 this.open = "";
                 if (!one.id.equals(chosen)) {
                     leaveForm(() -> {
@@ -412,20 +414,20 @@ public final class Menu extends Board {
                     });
                 }
             });
-            words(fit(this.hub.name(one), right - left - 70), left + 14, y + 15, WHITE);
-            words(Texts.of("client.bots", one.active, one.total) + "  ·  v" + one.version, left + 14, y + 30, GREY);
-            pencil(right - 22, y + 23, lit(right - 40, y, right, y + 45) ? WHITE : GREY);
-            hit(right - 40, y, right, y + 45, "rename:" + this.hub.name(one), () -> {
+            words(fit(this.hub.name(one), right - left - 70, NORMAL, true), left + 14, y + 15, NORMAL, true, TEXT);
+            words(Texts.of("client.bots", one.active, one.total) + "  ·  v" + one.version, left + 14, y + 32, SMALL, false, SOFT);
+            pencil(right - 22, y + 23, lit(right - 40, y, right, y + 46) ? TEXT : DIM);
+            hit(right - 40, y, right, y + 46, "rename:" + this.hub.name(one), () -> {
                 this.renamed = one.id;
                 this.rename.set(this.hub.name(one));
                 this.rename.key(Key.SELECT_ALL, false);
                 this.focus = this.rename;
             });
         }
-        this.paint.rule(left + 5 * PX, bottom - 38, right - 5 * PX, 0xFF3B1470);
-        String user = fit("@" + this.hub.user(), 120);
-        words(user, left + 14, bottom - 20, GREY);
-        unlink(left + 28 + width(user), bottom - 20, LIGHT_RED, WHITE);
+        this.paint.rule(left + 1, bottom - 39, right - 1, LINE);
+        String user = fit("@" + this.hub.user(), 120, NORMAL, false);
+        words(user, left + 14, bottom - 20, NORMAL, false, SOFT);
+        unlink(left + 28 + width(user, NORMAL, false), bottom - 20);
     }
 
     private void renamed() {
@@ -447,10 +449,10 @@ public final class Menu extends Board {
             }
         }
         if (shown.isEmpty()) {
-            wrapped(Texts.of(client.bots.isEmpty() ? "bots.none" : "bots.nomatch"), left + 10, top + 10, right - left - 20, GREY);
+            wrapped(Texts.of(client.bots.isEmpty() ? "bots.none" : "bots.nomatch"), left + 18, top + 14, right - left - 36, NORMAL, DIM);
         }
         this.listMost = Math.max(0, shown.size() * ROW - (bottom - top));
-        this.listScroll = held(this.listScroll, this.listMost);
+        this.listScroll = Math.max(0, Math.min(this.listMost, this.listScroll));
         Bot now = this.fresh ? null : bot(client);
         bound(left, top, right, bottom);
         for (int i = 0; i < shown.size(); i++) {
@@ -460,19 +462,18 @@ public final class Menu extends Board {
             }
             Bot bot = shown.get(i);
             boolean on = now != null && now.id.equals(bot.id);
-            float end = this.listMost > 0 ? right - 6 * PX : right;
+            if (on || over(left, y, right, y + ROW)) {
+                this.paint.box(left, y, right, y + ROW, 0, on ? PICKED : HOVER);
+            }
             if (on) {
-                this.paint.edge(left, y, end, y + ROW, WHITE, BLACK);
-            } else if (over(left, y, right, y + ROW)) {
-                this.paint.box(left, y, end, y + ROW, HOVER);
+                this.paint.box(left, y, left + 3, y + ROW, 0, CYAN);
             }
             boolean off = !bot.running();
-            head(bot, left + 6 * PX, y + 6 * PX, 24 * PX, off);
-            float room = end - left - 52 * PX;
-            words(fit(bot.name, room), left + 36 * PX, y + 12.5f * PX, off ? GREY : WHITE);
-            words(fit(bot.server, room + 10 * PX), left + 36 * PX, y + 23.5f * PX, FAINT);
+            head(bot, left + 14, y + 9, 28, off);
+            words(fit(bot.name, right - left - 84, NORMAL, true), left + 56, y + 15, NORMAL, true, off ? SOFT : TEXT);
+            words(fit(bot.server, right - left - 84, SMALL, false), left + 56, y + 32, SMALL, false, DIM);
             if (!off) {
-                this.paint.edge(end - 13 * PX, y + 9 * PX, end - 6 * PX, y + 16 * PX, BLACK, bot.online() ? GREEN : GOLD);
+                this.paint.box(right - 22, y + 11, right - 14, y + 19, 4, bot.online() ? GREEN : AMBER);
             }
             hit(left, y, right, y + ROW, bot.name, () -> {
                 pick(bot);
@@ -481,14 +482,14 @@ public final class Menu extends Board {
                 }
             });
         }
-        bar(right - 6 * PX, top, bottom, this.listScroll, this.listMost);
+        bar(right - 5, top, bottom, this.listScroll, this.listMost);
         free();
     }
 
     private void head(Bot bot, float left, float top, float side, boolean off) {
         Raster skin = Faces.of(bot);
         int by = skin.wide / 64;
-        int tint = off ? 0xFF787878 : -1;
+        int tint = off ? 0xFF77728A : -1;
         this.paint.image(skin, left, top, left + side, top + side, 8 * by, 8 * by, 8 * by, 8 * by, tint);
         this.paint.image(skin, left, top, left + side, top + side, 40 * by, 8 * by, 8 * by, 8 * by, tint);
     }
@@ -502,112 +503,111 @@ public final class Menu extends Board {
             return;
         }
         if (client.bots == null) {
-            centered(Texts.of("loading"), left, right, (top + bottom) / 2, SOFT);
+            centered(Texts.of("loading"), left, right, (top + bottom) / 2, NORMAL, false, SOFT);
             return;
         }
         Bot bot = this.fresh ? null : bot(client);
         if (bot == null && !this.fresh) {
-            centeredTitle(Texts.of("bots.none"), left, right, (top + bottom) / 2 - 24, TEXT);
+            centered(Texts.of("bots.none"), left, right, (top + bottom) / 2 - 20, 15, true, TEXT);
             String label = Texts.of("new");
-            float half = Math.max(90, width(label) + 32) / 2;
+            float half = Math.max(90, width(label, NORMAL, true) + 32) / 2;
             button((left + right) / 2 - half, (top + bottom) / 2 + 4, (left + right) / 2 + half, label, Look.MAIN, true, () -> press(label));
             return;
         }
         if (bot == null) {
-            title(Texts.of("new"), left + 24, top + 34, TEXT);
-            words(this.hub.name(client), left + 24, top + 56, SOFT);
+            words(Texts.of("new"), left + 24, top + 34, 20, true, TEXT);
+            words(this.hub.name(client), left + 24, top + 58, NORMAL, false, SOFT);
         } else {
             header(client, bot, left, top, right);
         }
-        float tabs = top + 80;
-        int first = bot == null ? 1 : 0;
-        float wide = (right - left - 48 - (TABS.length - first - 1) * 2 * PX) / (TABS.length - first);
-        for (int i = first; i < TABS.length; i++) {
+        float tabs = top + 82;
+        float x = left + 24;
+        for (int i = bot == null ? 1 : 0; i < TABS.length; i++) {
             int mine = i;
             String label = Texts.of(TABS[i]);
-            float x = left + 24 + (i - first) * (wide + 2 * PX);
+            float wide = width(label, NORMAL, true);
             boolean on = this.tab == i;
-            boolean lit = over(x, tabs, x + wide, tabs + TALL);
-            this.paint.button(x, tabs, x + wide, tabs + TALL, on ? Skin.OFF : lit ? Skin.LIT : Skin.PLAIN);
-            centered(fit(label, wide - 8), x, x + wide, tabs + TALL / 2, on ? YELLOW : WHITE);
-            hit(x, tabs, x + wide, tabs + TALL, label, () -> {
+            boolean lit = over(x - 10, tabs, x + wide + 10, tabs + 34);
+            words(label, x, tabs + 16, NORMAL, true, on || lit ? TEXT : SOFT);
+            if (on) {
+                this.paint.box(x, tabs + 33, x + wide, tabs + 35, 0, CYAN);
+            }
+            hit(x - 10, tabs, x + wide + 10, tabs + 34, label, () -> {
                 this.tab = mine;
                 this.bodyScroll = 0;
                 this.liveAt = 0;
             });
+            x += wide + 26;
         }
-        float body = tabs + TALL + 4 * PX;
+        this.paint.rule(left, tabs + 35, right, LINE);
+        float body = tabs + 36;
         if (bot != null && this.tab == 0) {
-            status(client, bot, left + 24, body + 6, right - 24, bottom - 10);
+            status(client, bot, left + 24, body + 16, right - 24, bottom - 18);
             return;
         }
         Form form = form(client, bot == null ? "" : bot.id);
         if (!form.loaded) {
             String text = form.error.isEmpty() ? Texts.of("loading") : form.error;
-            centered(text, left, right, (body + bottom) / 2, form.error.isEmpty() ? SOFT : AMBER);
+            centered(text, left, right, (body + bottom) / 2, NORMAL, false, form.error.isEmpty() ? SOFT : AMBER);
             return;
         }
-        float end = bottom - 4 * PX;
+        float end = bottom - 1;
         if (bot == null || form.changed()) {
-            end = bottom - 52;
+            end = bottom - 56;
             footer(client, bot, form, left, end, right);
         }
         bound(left, body, right, end);
-        float from = body + 10 - this.bodyScroll;
+        float from = body + 18 - this.bodyScroll;
         float inner = right - 28;
         float y = this.tab == 1 ? general(client, bot, form, left + 24, from, inner)
             : this.tab == 2 ? connection(form, left + 24, from, inner)
             : this.tab == 3 ? scripts(form, left + 24, from, inner) : replies(form, left + 24, from, inner);
-        this.bodyMost = Math.max(0, y + 16 - from - (end - body - 10));
-        this.bodyScroll = held(this.bodyScroll, this.bodyMost);
-        bar(right - 14, body, end, this.bodyScroll, this.bodyMost);
+        this.bodyMost = Math.max(0, y + 16 - from - (end - body - 18));
+        this.bodyScroll = Math.max(0, Math.min(this.bodyMost, this.bodyScroll));
+        bar(right - 9, body, end, this.bodyScroll, this.bodyMost);
         free();
     }
 
     private void asked(Hub.Client client, float left, float top, float right, float bottom) {
         float y = (top + bottom) / 2 - 60;
         if ("pending".equals(client.state)) {
-            centeredTitle(Texts.of("wait.title"), left, right, y, TEXT);
+            centered(Texts.of("wait.title"), left, right, y, 17, true, TEXT);
             float at = y + 28;
-            for (String line : lines(Texts.of("wait.1"), 420)) {
-                centered(line, left, right, at, SOFT);
-                at += LINE;
+            for (String line : lines(Texts.of("wait.1"), 420, NORMAL, false)) {
+                centered(line, left, right, at, NORMAL, false, SOFT);
+                at += 18;
             }
-            centered(Texts.of("wait.2"), left, right, at + 18, SOFT);
-            String code = this.hub.code(client);
-            float half = width(code) + 14;
-            this.paint.hole((left + right) / 2 - half, at + 34, (left + right) / 2 + half, at + 70, BLACK);
-            centeredTitle(code, left, right, at + 52, YELLOW);
+            centered(Texts.of("wait.2"), left, right, at + 18, NORMAL, false, SOFT);
+            centered(this.hub.code(client), left, right, at + 50, 26, true, CYAN);
         } else if ("denied".equals(client.state)) {
-            centeredTitle(Texts.of("denied.title"), left, right, y + 28, TEXT);
-            centered(Texts.of("denied.1"), left, right, y + 58, SOFT);
+            centered(Texts.of("denied.title"), left, right, y + 30, 17, true, TEXT);
+            centered(Texts.of("denied.1"), left, right, y + 58, NORMAL, false, SOFT);
         } else {
             boolean bad = "error".equals(client.state);
-            centered(bad ? Texts.reason(client.error) : Texts.of("asking"), left, right, y + 50, bad ? AMBER : SOFT);
+            centered(bad ? Texts.reason(client.error) : Texts.of("asking"), left, right, y + 50, NORMAL, false, bad ? AMBER : SOFT);
         }
     }
 
     private void header(Hub.Client client, Bot bot, float left, float top, float right) {
-        this.paint.hole(left + 24, top + 14, left + 24 + 42 * PX, top + 14 + 42 * PX, 0xFF8B8B8B);
-        head(bot, left + 24 + PX, top + 14 + PX, 40 * PX, false);
+        head(bot, left + 24, top + 18, 50, false);
         boolean mine = this.hub.plays(bot);
-        float edge = right - 40;
+        float edge = right - 52;
         if (mine) {
-            edge = button(edge, top + 24, Texts.of("release"), Look.MAIN, true, () -> this.hub.platform.leave()) - 2 * PX;
+            edge = button(edge, top + 27, Texts.of("release"), Look.MAIN, true, () -> this.hub.platform.leave()) - 8;
         } else {
             if (bot.online() && !bot.busy && !bot.playable) {
-                edge = button(edge, top + 24, Texts.of("rejoin"), Look.MAIN, true, () -> rejoin(client, bot)) - 2 * PX;
+                edge = button(edge, top + 27, Texts.of("rejoin"), Look.MAIN, true, () -> rejoin(client, bot)) - 8;
             } else if (bot.running()) {
-                edge = button(edge, top + 24, Texts.of("play"), Look.MAIN, playable(bot), () -> play(bot)) - 2 * PX;
+                edge = button(edge, top + 27, Texts.of("play"), Look.MAIN, playable(bot), () -> play(bot)) - 8;
             }
             boolean running = bot.running();
-            edge = button(edge, top + 24, Texts.of(running ? "stop" : "start"), running ? Look.PLAIN : Look.MAIN, true,
-                () -> act(client, running ? "bot.stop" : "bot.start", ids(bot.id), running ? "stopped" : "started", null)) - 2 * PX;
+            edge = button(edge, top + 27, Texts.of(running ? "stop" : "start"), running ? Look.PLAIN : Look.MAIN, true,
+                () -> act(client, running ? "bot.stop" : "bot.start", ids(bot.id), running ? "stopped" : "started", null)) - 8;
         }
         float room = edge - left - 96;
-        title(fit(bot.name, room / 2), left + 88, top + 30, TEXT);
+        words(fit(bot.name, room, 20, true), left + 88, top + 33, 20, true, TEXT);
         String under = bot.server + (bot.version.isEmpty() ? "" : "  ·  " + ("auto".equals(bot.version) ? Texts.of("version.auto") : bot.version));
-        words(fit(under, room), left + 88, top + 54, SOFT);
+        words(fit(under, room, NORMAL, false), left + 88, top + 57, NORMAL, false, SOFT);
     }
 
     private boolean playable(Bot bot) {
@@ -655,16 +655,16 @@ public final class Menu extends Board {
     private void bars(float left, float top, int value, int first) {
         Raster[] all = hearts();
         if (all[first] == null || all[first + 1] == null || all[first + 2] == null) {
-            words((first == 0 ? "♥ " : "") + value + " / 20", left, top + 4.5f * PX, TEXT);
+            words((first == 0 ? "♥ " : "") + value + " / 20", left, top + 9, NORMAL, true, TEXT);
             return;
         }
         for (int i = 0; i < 10; i++) {
-            float x = left + i * 8 * PX;
+            float x = left + i * 16;
             Raster under = all[first];
-            this.paint.image(under, x, top, x + 9 * PX, top + 9 * PX, 0, 0, under.wide, under.tall, -1);
+            this.paint.image(under, x, top, x + 18, top + 18, 0, 0, under.wide, under.tall, -1);
             if (value > i * 2) {
                 Raster over = all[first + (value == i * 2 + 1 ? 2 : 1)];
-                this.paint.image(over, x, top, x + 9 * PX, top + 9 * PX, 0, 0, over.wide, over.tall, -1);
+                this.paint.image(over, x, top, x + 18, top + 18, 0, 0, over.wide, over.tall, -1);
             }
         }
     }
@@ -680,8 +680,8 @@ public final class Menu extends Board {
         float y = notices(bot, live, left, top, right);
         if (bot.online() && bot.health >= 0) {
             bars(left, y, bot.health, 0);
-            bars(left + 100 * PX, y, Math.max(0, bot.food), 3);
-            y += 18;
+            bars(left + 190, y, Math.max(0, bot.food), 3);
+            y += 34;
         }
         float column = (right - left) / 4;
         fact("live.up", bot.online() && bot.uptime >= 0 ? time(bot.uptime) : Texts.of(bot.online() ? "online" : bot.running() ? "connectingbot" : "offline.bot"), left, y, column);
@@ -696,18 +696,19 @@ public final class Menu extends Board {
             int rules = Bot.number(live, "replies");
             fact("live.replies", rules <= 0 ? Texts.of("live.none") : paused ? Texts.of("live.paused") : Texts.of("live.rules", rules), left + column * 3, y, column);
         }
-        y += 36;
-        float box = bottom - TALL;
-        chat(live, left, y, right, bot.online() ? box - 4 * PX : bottom);
+        y += 48;
+        this.paint.rule(left, y, right, LINE);
+        float box = bottom - 32;
+        chat(live, left, y + 10, right, bot.online() ? box - 10 : bottom);
         if (bot.online()) {
-            float edge = button(right, box - 3.5f, Texts.of("send"), Look.PLAIN, !this.say.value().isEmpty(), () -> say(client, bot));
-            field(this.say, "", left, box - 3.5f, edge - 2 * PX, Texts.of("say"));
+            float edge = button(right, box, Texts.of("send"), Look.PLAIN, !this.say.value().isEmpty(), () -> say(client, bot));
+            field(this.say, "", left, box, edge - 8, Texts.of("say"));
         }
     }
 
     private void fact(String key, String value, float left, float top, float room) {
-        words(Texts.of(key), left, top + 6, DIM);
-        words(fit(value, room - 8), left, top + 20, TEXT);
+        words(Texts.of(key), left, top + 7, SMALL, false, SOFT);
+        words(fit(value, room - 14, NORMAL, true), left, top + 26, NORMAL, true, TEXT);
     }
 
     private float notices(Bot bot, JsonObject live, float left, float top, float right) {
@@ -723,18 +724,18 @@ public final class Menu extends Board {
         }
         float y = top;
         if (!text.isEmpty()) {
-            y = wrapped(text, left, y, right - left, this.hub.plays(bot) ? SOFT : AMBER) + 12;
+            y = wrapped(text, left, y, right - left, NORMAL, this.hub.plays(bot) ? SOFT : AMBER) + 12;
         }
         String waits = this.hub.platform.waits();
         if (!waits.isEmpty() && this.hub.plays(bot)) {
-            y = wrapped(Texts.of("waits", waits), left, y - 10, right - left, SOFT) + 12;
+            y = wrapped(Texts.of("waits", waits), left, y - 10, right - left, NORMAL, SOFT) + 12;
         }
         if (live != null && live.has("signin") && live.get("signin").isJsonObject()) {
             JsonObject sign = live.getAsJsonObject("signin");
             String url = Bot.text(sign, "url");
-            float end = wrapped(Texts.of("signin", Bot.text(sign, "code")), left, y, right - left, AMBER);
+            float end = wrapped(Texts.of("signin", Bot.text(sign, "code")), left, y, right - left, NORMAL, AMBER);
             if (url.startsWith("https://")) {
-                float x = link(left, end + 10, Texts.of("signin.open"), LINK, () -> this.hub.platform.browse(url));
+                float x = link(left, end + 10, Texts.of("signin.open"), CYAN, () -> this.hub.platform.browse(url));
                 link(x + 24, end + 10, Texts.of("signin.copy"), SOFT, () -> {
                     this.hub.platform.copy(url);
                     note(Texts.of("copied"), false);
@@ -747,10 +748,6 @@ public final class Menu extends Board {
     }
 
     private void chat(JsonObject live, float left, float top, float right, float bottom) {
-        this.paint.hole(left, top, right, bottom, 0xFF0C0C0C);
-        float from = left + 5 * PX;
-        float first = top + 4 * PX;
-        float last = bottom - 4 * PX;
         if (live != this.chatOf || right - left != this.chatRoom) {
             this.chatOf = live;
             this.chatRoom = right - left;
@@ -758,39 +755,40 @@ public final class Menu extends Board {
             for (JsonElement one : live == null ? new JsonArray() : live.getAsJsonArray("chat")) {
                 JsonObject line = one.getAsJsonObject();
                 String kind = Bot.text(line, "kind");
-                int color = "chat".equals(kind) ? WHITE : "kicked".equals(kind) ? SAID_KICK : "script".equals(kind) ? SAID_SCRIPT : SAID_ONLINE;
-                this.chatRows.addAll(new Said(Bot.text(line, "line"), Bot.text(line, "look"), color).rows(right - 9 * PX - from));
+                int color = "chat".equals(kind) ? TEXT : "kicked".equals(kind) ? SAID_KICK : "script".equals(kind) ? SAID_SCRIPT : SAID_ONLINE;
+                this.chatRows.addAll(new Said(Bot.text(line, "line"), Bot.text(line, "look"), color).rows(right - left - 10, NORMAL));
             }
         }
         List<List<Said.Piece>> rows = this.chatRows;
         if (rows.isEmpty()) {
-            words(Texts.of(live == null ? "loading" : "live.quiet"), from, first + SAID / 2, GREY);
+            words(Texts.of(live == null ? "loading" : "live.quiet"), left, top + 10, NORMAL, false, DIM);
             this.chatMost = 0;
             return;
         }
-        this.chatMost = Math.max(0, rows.size() * SAID - (last - first));
-        this.chatScroll = held(this.chatScroll, this.chatMost);
-        float start = Math.min(first, last - rows.size() * SAID) + this.chatScroll;
-        bound(left, first, right, last);
+        float tall = bottom - top;
+        this.chatMost = Math.max(0, rows.size() * 19 - tall);
+        this.chatScroll = Math.max(0, Math.min(this.chatMost, this.chatScroll));
+        float start = Math.min(top, bottom - rows.size() * 19) + this.chatScroll;
+        bound(left, top, right, bottom);
         for (int i = 0; i < rows.size(); i++) {
-            float y = start + i * SAID;
-            if (y > first - SAID && y < last) {
-                float x = from;
+            float y = start + i * 19;
+            if (y > top - 19 && y < bottom) {
+                float x = left;
                 for (Said.Piece piece : rows.get(i)) {
-                    float end = x + this.paint.width(piece.text, piece.is(1));
-                    this.paint.text(piece.text, x, y + SAID / 2, 1, piece.is(1), piece.is(2), piece.color);
+                    float end = x + width(piece.text, NORMAL, piece.is(1));
+                    this.paint.text(piece.text, x, y + 10, NORMAL, piece.is(1), piece.is(2), piece.color);
                     if (piece.is(4)) {
-                        this.paint.rule(x, y + SAID / 2 + 4.5f * PX, end, piece.color);
+                        this.paint.rule(x, y + 16, end, piece.color);
                     }
                     if (piece.is(8)) {
-                        this.paint.rule(x, y + SAID / 2 - 0.5f * PX, end, piece.color);
+                        this.paint.rule(x, y + 10, end, piece.color);
                     }
                     x = end;
                 }
             }
         }
+        bar(right - 4, top, bottom, this.chatMost - this.chatScroll, this.chatMost);
         free();
-        bar(right - 7 * PX, top + PX, bottom - PX, this.chatMost - this.chatScroll, this.chatMost);
     }
 
     // the settings
@@ -829,12 +827,12 @@ public final class Menu extends Board {
         if (bot == null) {
             field(form.count, Texts.of("count"), left, y, left + 110, "1");
             String base = form.name.value().isEmpty() ? "TeslaY_AFK" : form.name.value();
-            words(fit(Texts.of("count.hint", base, base.substring(0, Math.min(base.length(), 15)) + "2"), right - left - 130), left + 126, y + 34, SOFT);
+            words(fit(Texts.of("count.hint", base, base.substring(0, Math.min(base.length(), 15)) + "2"), right - left - 130, NORMAL, false), left + 126, y + 34, NORMAL, false, DIM);
             return y + 60;
         }
         check(left, y + 12, Texts.of("enabled"), form.enabled, () -> form.enabled = !form.enabled);
         y += 48;
-        this.paint.groove(left, y, right);
+        this.paint.rule(left, y, right, LINE);
         boolean asks = asks("delete");
         link(left, y + 24, Texts.of(asks ? "delete.sure" : "delete"), RED, () -> sure("delete", () -> {
             this.form = null;
@@ -858,7 +856,7 @@ public final class Menu extends Board {
             link(middle + 10, y + 34, Texts.of(form.forgetPassword ? "password.keep" : "password.remove"), form.forgetPassword ? SOFT : RED, () -> form.forgetPassword = !form.forgetPassword);
         }
         y += 72;
-        this.paint.groove(left, y, right);
+        this.paint.rule(left, y, right, LINE);
         y += 26;
         check(left, y, Texts.of("reconnect"), form.reconnect, () -> form.reconnect = !form.reconnect);
         y += 24;
@@ -876,30 +874,30 @@ public final class Menu extends Board {
 
     /** One line of a list that opens; the answer says whether it was turned on or off. */
     private void entry(String title, String under, boolean on, boolean open, float left, float y, float right, Runnable turn, Runnable flip) {
-        float top = y + (ENTRY - TALL) / 2;
-        float from = left + 18 * PX;
-        boolean lit = over(from, top, right, top + TALL);
-        tick(left, y + ENTRY / 2, on, over(left - 4, top, from - PX, top + TALL));
-        hit(left - 4, top, from - PX, top + TALL, "turn:" + title, turn);
-        this.paint.button(from, top, right, top + TALL, lit || open ? Skin.LIT : Skin.PLAIN);
-        hit(from, top, right, top + TALL, "entry:" + title, flip);
-        String name = fit(title, (right - left) * 0.5f);
-        words(name, from + 6 * PX, y + ENTRY / 2, on ? WHITE : PALE);
-        float next = from + 14 * PX + width(name);
-        words(fit(under, right - next - 18 * PX), next, y + ENTRY / 2, PALE);
-        arrow(right - 10 * PX, y + ENTRY / 2, open, WHITE);
+        boolean lit = over(left - 10, y, right + 10, y + 44);
+        if (lit) {
+            this.paint.box(left - 10, y + 1, right + 10, y + 44, 3, HOVER);
+        }
+        hit(left - 10, y, right + 10, y + 44, "entry:" + title, flip);
+        tick(left, y + 22, on, over(left - 10, y, left + 26, y + 44));
+        hit(left - 10, y, left + 26, y + 44, "turn:" + title, turn);
+        String name = fit(title, (right - left) * 0.55f, NORMAL, true);
+        words(name, left + 30, y + 22, NORMAL, true, on ? TEXT : SOFT);
+        float from = left + 46 + width(name, NORMAL, true);
+        words(fit(under, right - from - 30, NORMAL, false), from, y + 22, NORMAL, false, DIM);
+        arrow(right - 6, y + 22, open, SOFT);
     }
 
     private float add(String key, float left, float y, Runnable act) {
-        plus(left + 7 * PX, y + 20, 0xFF2E7D32);
-        link(left + 18 * PX, y + 20, Texts.of(key), TEXT, act);
+        plus(left + 7, y + 20, 5, CYAN);
+        link(left + 24, y + 20, Texts.of(key), TEXT, act);
         return y + 40;
     }
 
     private float scripts(Form form, float left, float top, float right) {
         float y = top - 6;
         if (form.scripts.isEmpty()) {
-            words(Texts.of("scripts.none"), left, y + 16, DIM);
+            words(Texts.of("scripts.none"), left, y + 16, NORMAL, false, DIM);
             y += 32;
         }
         for (Form.Script script : new ArrayList<>(form.scripts)) {
@@ -909,10 +907,11 @@ public final class Menu extends Board {
                 form.scripts.forEach(one -> one.open = false);
                 script.open = open;
             });
-            y += ENTRY;
+            y += 45;
             if (script.open) {
                 y = script(form, script, left, y + 6, right);
             }
+            this.paint.rule(left, y, right, LINE);
         }
         return add("script.add", left, y + 4, () -> {
             form.scripts.forEach(one -> one.open = false);
@@ -962,7 +961,7 @@ public final class Menu extends Board {
     private float replies(Form form, float left, float top, float right) {
         float y = top - 6;
         if (form.replies.isEmpty()) {
-            words(Texts.of("replies.none"), left, y + 16, DIM);
+            words(Texts.of("replies.none"), left, y + 16, NORMAL, false, DIM);
             y += 32;
         }
         for (Form.Reply reply : new ArrayList<>(form.replies)) {
@@ -972,10 +971,11 @@ public final class Menu extends Board {
                 form.replies.forEach(one -> one.open = false);
                 reply.open = open;
             });
-            y += ENTRY;
+            y += 45;
             if (reply.open) {
                 y = reply(form, reply, left, y + 6, right);
             }
+            this.paint.rule(left, y, right, LINE);
         }
         return add("reply.add", left, y + 4, () -> {
             form.replies.forEach(one -> one.open = false);
@@ -1000,17 +1000,17 @@ public final class Menu extends Board {
     }
 
     private void footer(Hub.Client client, Bot bot, Form form, float left, float top, float right) {
-        this.paint.groove(left + 24, top, right - 20);
+        this.paint.rule(left, top, right, LINE);
         String label = form.saving ? Texts.of("saving") : bot != null ? Texts.of("save") : form.bots() == 1 ? Texts.of("create") : Texts.of("create.many", form.bots());
-        float edge = button(right - 20, top + 6, label, Look.MAIN, form.whole(), () -> save(client, bot, form)) - 2 * PX;
-        edge = button(edge, top + 6, Texts.of("cancel"), Look.PLAIN, !form.saving, () -> {
+        float edge = button(right - 20, top + 12, label, Look.MAIN, form.whole(), () -> save(client, bot, form)) - 8;
+        edge = button(edge, top + 12, Texts.of("cancel"), Look.PLAIN, !form.saving, () -> {
             this.form = null;
             this.fresh = false;
             this.focus = null;
             this.tab = bot == null ? 0 : this.tab;
         });
         if (bot != null) {
-            words(fit(Texts.of(bot.running() ? "changed.running" : "changed"), edge - left - 40), left + 24, top + 22, SOFT);
+            words(fit(Texts.of(bot.running() ? "changed.running" : "changed"), edge - left - 40, NORMAL, false), left + 24, top + 28, NORMAL, false, SOFT);
         }
     }
 
@@ -1142,7 +1142,7 @@ public final class Menu extends Board {
     }
 
     public void wheel(double amount) {
-        float by = (float) -amount * ROW;
+        float by = (float) -amount * 46;
         if (turned(by)) {
             return;
         }

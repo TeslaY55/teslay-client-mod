@@ -4,17 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Draws a part of the window in the big square pixels of the game's menus. What is drawn is written down first: a frame that looks like the
- * one before it costs nothing. Everything outside of this class counts in units; one of the game's pixels is {@link #PX} of them.
+ * Draws a part of the window at the screen's own resolution. What is drawn is written down first: a frame that looks like the one before
+ * it costs nothing. Everything outside of this class counts in units that are {@code scale} pixels big.
  */
 final class Paint {
-    static final float PX = 1.25f;
-    private static final int INK = 0xFF000000;
-    private static final int PANEL = 0xFFC6C6C6;
-    private static final int BRIGHT = 0xFFFFFFFF;
-    private static final int SHADE = 0xFF555555;
-    private static final int HOLE = 0xFF373737;
-
     private interface Step {
         void run(Raster on);
     }
@@ -23,8 +16,6 @@ final class Paint {
     private Raster raster = new Raster(1, 1);
     private long hash;
     private long drawn;
-    /** How many pixels of the screen one of the game's is. */
-    private int pixel = 1;
     private float scale = 1;
     private float left;
     private float top;
@@ -33,9 +24,8 @@ final class Paint {
     private int[] clip = new int[4];
 
     /** The part of the window (in pixels) the next frame covers. */
-    void begin(int pixel, int left, int top, int wide, int tall) {
-        this.pixel = pixel;
-        this.scale = pixel / PX;
+    void begin(float scale, int left, int top, int wide, int tall) {
+        this.scale = scale;
         this.left = left;
         this.top = top;
         this.wide = Math.max(1, wide);
@@ -43,7 +33,7 @@ final class Paint {
         this.steps = new ArrayList<>();
         this.hash = 17;
         unclip();
-        mix(pixel);
+        mix(Float.floatToIntBits(scale));
         mix(wide);
         mix(tall);
     }
@@ -89,14 +79,10 @@ final class Paint {
         return y * this.scale - this.top;
     }
 
-    private int snap(float at) {
-        return Math.round(at / this.pixel) * this.pixel;
-    }
-
     void clip(float left, float top, float right, float bottom) {
         this.clip = new int[] {
-            Math.max(0, snap(x(left))), Math.max(0, snap(y(top))),
-            Math.min(this.wide, snap(x(right))), Math.min(this.tall, snap(y(bottom)))
+            Math.max(0, Math.round(x(left))), Math.max(0, Math.round(y(top))),
+            Math.min(this.wide, Math.round(x(right))), Math.min(this.tall, Math.round(y(bottom)))
         };
     }
 
@@ -104,131 +90,175 @@ final class Paint {
         this.clip = new int[] {0, 0, this.wide, this.tall};
     }
 
-    void box(float left, float top, float right, float bottom, int color) {
-        note(1, color, left, top, right, bottom);
-        int x0 = Math.max(snap(x(left)), this.clip[0]);
-        int y0 = Math.max(snap(y(top)), this.clip[1]);
-        int x1 = Math.min(snap(x(right)), this.clip[2]);
-        int y1 = Math.min(snap(y(bottom)), this.clip[3]);
-        this.steps.add(on -> {
-            for (int y = y0; y < y1; y++) {
-                for (int x = x0; x < x1; x++) {
-                    on.blend(y * on.wide + x, color, 255);
-                }
-            }
-        });
-    }
-
-    void rule(float left, float top, float right, int color) {
-        box(left, top, right, top + PX, color);
-    }
-
-    void post(float left, float top, float bottom, int color) {
-        box(left, top, left + PX, bottom, color);
-    }
-
-    /** A groove in the panel. */
-    void groove(float left, float top, float right) {
-        rule(left, top, right, 0xFF8B8B8B);
-        rule(left, top + PX, right, BRIGHT);
-    }
-
-    /** The light panel of the game's chests and crafting tables. */
-    void panel(float left, float top, float right, float bottom) {
-        float two = 2 * PX;
-        float three = 3 * PX;
-        box(left + two, top, right - two, bottom, INK);
-        box(left, top + two, right, bottom - two, INK);
-        box(left + PX, top + PX, right - PX, bottom - PX, INK);
-        box(left + two, top + PX, right - two, bottom - PX, PANEL);
-        box(left + PX, top + two, right - PX, bottom - two, PANEL);
-        box(left + two, top + PX, right - three, top + three, BRIGHT);
-        box(left + PX, top + two, left + three, bottom - three, BRIGHT);
-        box(left + three, top + three, left + three + PX, top + three + PX, BRIGHT);
-        box(left + three, bottom - three, right - two, bottom - PX, SHADE);
-        box(right - three, top + three, right - PX, bottom - two, SHADE);
-        box(right - three - PX, bottom - three - PX, right - three, bottom - three, SHADE);
-    }
-
-    /** Pressed into the panel as the places for items are. */
-    void hole(float left, float top, float right, float bottom, int inside) {
-        box(left, top, right - PX, bottom - PX, HOLE);
-        box(left + PX, top + PX, right, bottom, BRIGHT);
-        box(left + PX, top + PX, right - PX, bottom - PX, inside);
-    }
-
-    void edge(float left, float top, float right, float bottom, int line, int inside) {
-        box(left, top, right, bottom, line);
-        box(left + PX, top + PX, right - PX, bottom - PX, inside);
-    }
-
-    /** What the game shows beside the mouse over an item. */
-    void tip(float left, float top, float right, float bottom) {
-        int back = 0xFF160A1C;
-        box(left + PX, top, right - PX, bottom, back);
-        box(left, top + PX, right, bottom - PX, back);
-        float two = 2 * PX;
-        edge(left + PX, top + PX, right - PX, bottom - PX, 0xFF3B1470, back);
-        box(left + PX, top + PX, right - PX, top + two, 0xFF4B12A8);
-    }
-
-    void button(float left, float top, float right, float bottom, int state) {
-        int x0 = snap(x(left));
-        int y0 = snap(y(top));
-        int wide = Math.max(8, (snap(x(right)) - x0) / this.pixel);
-        int tall = Math.max(8, (snap(y(bottom)) - y0) / this.pixel);
-        Raster button = Skin.button(wide, tall, state);
-        note(6, state, left, top, right, bottom);
-        put(button, x0, y0, x0 + wide * this.pixel, y0 + tall * this.pixel, 0, 0, wide, tall, -1);
-    }
-
-    /** A small picture out of "#", its middle at x, y. */
-    void icon(String[] rows, float x, float y, int color) {
-        note(3, color, x, y);
-        mix(java.util.Arrays.hashCode(rows));
-        int side = this.pixel;
-        int left = snap(x(x) - rows[0].length() * side / 2f);
-        int top = snap(y(y) - rows.length * side / 2f);
+    /** Edges are whole pixels; only round corners are smoothed. */
+    void box(float left, float top, float right, float bottom, float round, int color) {
+        note(1, color, left, top, right, bottom, round);
+        int x0 = Math.round(x(left));
+        int y0 = Math.round(y(top));
+        int x1 = Math.round(x(right));
+        int y1 = Math.round(y(bottom));
+        float r = Math.min(round * this.scale, Math.min(x1 - x0, y1 - y0) / 2f);
         int[] in = this.clip;
         this.steps.add(on -> {
-            for (int py = Math.max(top, in[1]); py < Math.min(top + rows.length * side, in[3]); py++) {
-                String row = rows[(py - top) / side];
-                for (int px = Math.max(left, in[0]); px < Math.min(left + row.length() * side, in[2]); px++) {
-                    if (row.charAt((px - left) / side) == '#') {
-                        on.blend(py * on.wide + px, color, 255);
+            for (int y = Math.max(y0, in[1]); y < Math.min(y1, in[3]); y++) {
+                float dy = Math.max(0, Math.max(y0 + r - y - 0.5f, y + 0.5f - y1 + r));
+                for (int x = Math.max(x0, in[0]); x < Math.min(x1, in[2]); x++) {
+                    int cover = 255;
+                    if (dy > 0) {
+                        float dx = Math.max(0, Math.max(x0 + r - x - 0.5f, x + 0.5f - x1 + r));
+                        if (dx > 0) {
+                            cover = Math.round(255 * Math.max(0, Math.min(1, r + 0.5f - (float) Math.sqrt(dx * dx + dy * dy))));
+                        }
+                    }
+                    if (cover == 255 && color >>> 24 == 255) {
+                        on.pixels[y * on.wide + x] = color;
+                    } else if (cover > 0) {
+                        on.blend(y * on.wide + x, color, cover);
                     }
                 }
             }
         });
     }
 
-    float width(String text, boolean bold) {
-        Letters letters = Letters.game();
-        return letters.width(letters.clean(text), bold) * PX;
+    /** A line one pixel (or a little more on big screens) thick. */
+    void rule(float left, float top, float right, int color) {
+        float thick = Math.max(1, Math.round(this.scale * 0.75f)) / this.scale;
+        box(left, top, right, top + thick, 0, color);
     }
 
-    /** {@code middle}: where the middle of the capital letters is; {@code times}: how big. */
-    void text(String text, float x, float middle, int times, boolean bold, boolean leans, int color) {
-        Letters letters = Letters.game();
-        String clean = letters.clean(text);
-        note(4, color, x, middle, times);
+    void post(float left, float top, float bottom, int color) {
+        float thick = Math.max(1, Math.round(this.scale * 0.75f)) / this.scale;
+        box(left, top, left + thick, bottom, 0, color);
+    }
+
+    void frame(float left, float top, float right, float bottom, float round, int line, int inside) {
+        float thick = Math.max(1, Math.round(this.scale * 0.75f)) / this.scale;
+        box(left, top, right, bottom, round, line);
+        box(left + thick, top + thick, right - thick, bottom - thick, Math.max(0, round - thick), inside);
+    }
+
+    /** Lines through the points (x, y, x, y, ...) with round ends. */
+    void stroke(float thick, int color, float... points) {
+        note(2, color, points);
+        mix(Float.floatToIntBits(thick));
+        float half = Math.max(0.5f, thick * this.scale / 2);
+        float[] at = new float[points.length];
+        float minX = Float.MAX_VALUE;
+        float minY = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE;
+        float maxY = -Float.MAX_VALUE;
+        for (int i = 0; i < points.length; i += 2) {
+            at[i] = x(points[i]);
+            at[i + 1] = y(points[i + 1]);
+            minX = Math.min(minX, at[i]);
+            maxX = Math.max(maxX, at[i]);
+            minY = Math.min(minY, at[i + 1]);
+            maxY = Math.max(maxY, at[i + 1]);
+        }
+        int[] in = this.clip;
+        int x0 = Math.max(in[0], (int) (minX - half - 1));
+        int y0 = Math.max(in[1], (int) (minY - half - 1));
+        int x1 = Math.min(in[2], (int) (maxX + half + 2));
+        int y1 = Math.min(in[3], (int) (maxY + half + 2));
+        this.steps.add(on -> {
+            for (int y = y0; y < y1; y++) {
+                for (int x = x0; x < x1; x++) {
+                    float near = Float.MAX_VALUE;
+                    for (int i = 0; i + 3 < at.length; i += 2) {
+                        near = Math.min(near, distance(x + 0.5f, y + 0.5f, at[i], at[i + 1], at[i + 2], at[i + 3]));
+                    }
+                    float cover = half + 0.5f - near;
+                    if (cover > 0) {
+                        on.blend(y * on.wide + x, color, Math.min(255, Math.round(cover * 255)));
+                    }
+                }
+            }
+        });
+    }
+
+    private static float distance(float x, float y, float x0, float y0, float x1, float y1) {
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        float whole = dx * dx + dy * dy;
+        float t = whole == 0 ? 0 : Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / whole));
+        float ax = x - x0 - t * dx;
+        float ay = y - y0 - t * dy;
+        return (float) Math.sqrt(ax * ax + ay * ay);
+    }
+
+    void ring(float x, float y, float radius, float thick, int color) {
+        float[] points = new float[34];
+        for (int i = 0; i < 17; i++) {
+            points[i * 2] = x + radius * (float) Math.cos(i * Math.PI / 8);
+            points[i * 2 + 1] = y + radius * (float) Math.sin(i * Math.PI / 8);
+        }
+        stroke(thick, color, points);
+    }
+
+    /** A filled outline. */
+    void fill(int color, float... points) {
+        note(3, color, points);
+        float minX = this.wide;
+        float maxX = 0;
+        float minY = this.tall;
+        float maxY = 0;
+        int count = points.length;
+        for (int i = 0; i < count; i += 2) {
+            float x = x(points[i]);
+            float y = y(points[i + 1]);
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y);
+            maxY = Math.max(maxY, y);
+        }
+        int x0 = (int) minX - 1;
+        int y0 = (int) minY - 1;
+        Shape small = new Shape((int) maxX + 2 - x0, (int) maxY + 2 - y0);
+        for (int i = 0; i < count; i += 2) {
+            small.line(x(points[i]) - x0, y(points[i + 1]) - y0, x(points[(i + 2) % count]) - x0, y(points[(i + 3) % count]) - y0);
+        }
+        int[] in = this.clip;
+        this.steps.add(on -> {
+            byte[] cover = small.cover();
+            for (int y = Math.max(y0, in[1]); y < Math.min(y0 + small.tall, in[3]); y++) {
+                for (int x = Math.max(x0, in[0]); x < Math.min(x0 + small.wide, in[2]); x++) {
+                    on.blend(y * on.wide + x, color, cover[(y - y0) * small.wide + x - x0] & 255);
+                }
+            }
+        });
+    }
+
+    float width(String text, float size, boolean bold) {
+        Type type = bold ? Type.BOLD : Type.PLAIN;
+        return type.width(type.clean(text), size * this.scale) / this.scale;
+    }
+
+    /** {@code middle}: where the middle of the small letters is. */
+    void text(String text, float x, float middle, float size, boolean bold, int color) {
+        text(text, x, middle, size, bold, false, color);
+    }
+
+    void text(String text, float x, float middle, float size, boolean bold, boolean leans, int color) {
+        Type type = bold ? Type.BOLD : Type.PLAIN;
+        String clean = type.clean(text);
+        note(4, color, x, middle, size);
         mix(clean.hashCode());
         mix((bold ? 1 : 0) + (leans ? 2 : 0));
         int[] in = this.clip;
-        int side = this.pixel * times;
-        int left = snap(x(x));
-        int base = snap(y(middle) + 3.5f * side);
-        this.steps.add(on -> letters.draw(on, clean, left, base, side, bold, leans, color, in));
+        float atX = x(x);
+        float base = y(middle) + size * this.scale * 0.36f;
+        float pixels = size * this.scale;
+        this.steps.add(on -> type.draw(on, clean, atX, base, pixels, leans, color, in));
     }
 
     /** A part of a picture; small pictures (skins) keep their hard pixels. */
     void image(Raster from, float left, float top, float right, float bottom, int sx, int sy, int sw, int sh, int tint) {
         note(5, tint, left, top, right, bottom, sx, sy, sw, sh);
         mix(System.identityHashCode(from));
-        put(from, snap(x(left)), snap(y(top)), snap(x(right)), snap(y(bottom)), sx, sy, sw, sh, tint);
-    }
-
-    private void put(Raster from, int x0, int y0, int x1, int y1, int sx, int sy, int sw, int sh, int tint) {
+        int x0 = Math.round(x(left));
+        int y0 = Math.round(y(top));
+        int x1 = Math.round(x(right));
+        int y1 = Math.round(y(bottom));
         int[] in = this.clip;
         this.steps.add(on -> {
             float stepX = (float) sw / Math.max(1, x1 - x0);

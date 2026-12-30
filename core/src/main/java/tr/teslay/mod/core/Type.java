@@ -3,14 +3,16 @@ package tr.teslay.mod.core;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.Map;
 
-/** A TrueType font of the jar for the letters the game does not have, drawn at any size. */
+/** A TrueType font of the jar, drawn at any size without the game or the system. */
 final class Type {
-    /** Small capitals and symbols servers use, which the other does not have. */
+    /** Small capitals and symbols servers use, which the others do not have. */
     private static final Type SYMBOLS = new Type("symbols.ttf", null);
     static final Type PLAIN = new Type("inter-400.ttf", SYMBOLS);
+    static final Type BOLD = new Type("inter-600.ttf", SYMBOLS);
     /** To {@code part} of a glyph: it leans. */
     private static final int LEANS = 4;
     private static final int MOST_GLYPHS = 6000;
@@ -27,6 +29,7 @@ final class Type {
     private final Map<String, Integer> tables = new HashMap<>();
     private final Map<Integer, Integer> ids = new HashMap<>();
     private final Map<Long, Glyph> glyphs = new HashMap<>();
+    private final Map<String, String> cleaned = new HashMap<>();
     private final float unit;
     private final boolean longPlaces;
     private final int metrics;
@@ -92,8 +95,37 @@ final class Type {
         return this.ids.containsKey(letter) ? this : this.other != null && this.other.ids.containsKey(letter) ? this.other : null;
     }
 
-    boolean has(int letter) {
-        return of(letter) != null;
+    /** What can be written of a text; fancy letters (𝐀, Ａ) become plain ones. */
+    String clean(String text) {
+        String known = this.cleaned.get(text);
+        if (known != null) {
+            return known;
+        }
+        StringBuilder out = new StringBuilder();
+        String whole = Normalizer.normalize(text, Normalizer.Form.NFC);
+        for (int i = 0; i < whole.length(); ) {
+            int letter = whole.codePointAt(i);
+            i += Character.charCount(letter);
+            if (letter == '§') {
+                i++;
+                continue;
+            }
+            if (of(letter) != null) {
+                out.appendCodePoint(letter);
+                continue;
+            }
+            String plain = Normalizer.normalize(new String(Character.toChars(letter)), Normalizer.Form.NFKC);
+            if (plain.codePoints().allMatch(part -> of(part) != null)) {
+                out.append(plain);
+            } else if (out.length() > 0 && out.charAt(out.length() - 1) != ' ') {
+                out.append(' ');
+            }
+        }
+        if (this.cleaned.size() > 2000) {
+            this.cleaned.clear();
+        }
+        this.cleaned.put(text, out.toString());
+        return out.toString();
     }
 
     private float advance(int id, float size) {
