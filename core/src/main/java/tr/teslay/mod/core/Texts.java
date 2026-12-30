@@ -20,6 +20,7 @@ public final class Texts {
         put("clients.help", "TeslaY Client'ı aç ve aynı Discord hesabına bağla. Birkaç saniye içinde burada görünür.", "Start TeslaY Client and link it to the same Discord account. It shows up here within a few seconds.");
         put("client.bots", "{0}/{1} bot açık", "{0} of {1} bots on");
         put("client.rename", "Adını değiştir", "Rename");
+        put("link.data", "Mod, client'ınla TeslaY ana sunucusu üzerinden konuşur. Oyun verisi ve yazdıkların (şifreler dahil) oradan yalnızca aktarılır, içeriği kaydedilmez.", "The mod talks to your client through the TeslaY main server. Game data and what you type (passwords included) are only passed on there; their content is not stored.");
         put("wait.title", "Bu client'ta izin gerekiyor", "This client has to allow it once");
         put("wait.1", "TeslaY Client penceresindeki soruya İzin ver de. Bunu her client için bir kez yaparsın.", "Answer the question in the TeslaY Client window with Allow. You do this once per client.");
         put("wait.2", "İki ekranda da aynı kod yazmalı:", "Both screens have to show the same code:");

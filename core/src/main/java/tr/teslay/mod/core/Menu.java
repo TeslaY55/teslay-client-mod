@@ -290,6 +290,10 @@ public final class Menu extends Board {
         boolean busy = this.hub.state == Hub.State.CONNECTING;
         field(this.code, "", middle - 130, y + 144, middle + 30, "ABC-123456");
         button(middle + 38, y + 144, middle + 130, Texts.of(busy ? "link.working" : "link.button"), Look.MAIN, !busy && this.code.value().length() >= 8, this::link);
+        List<String> data = lines(Texts.of("link.data"), 460, SMALL, false);
+        for (int i = 0; i < data.size(); i++) {
+            centered(data.get(i), left, right, bottom - 22 - (data.size() - 1 - i) * 16, SMALL, false, SOFT);
+        }
         if (!this.hub.error.isEmpty()) {
             float at = y + 202;
             for (String line : lines(Texts.reason(this.hub.error), 460, NORMAL, false)) {

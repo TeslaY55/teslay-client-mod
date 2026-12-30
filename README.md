@@ -35,7 +35,14 @@ Oynanarak denenenler: Fabric 1.8.9, 1.21.11, 26.3 ve 26.4.1; Quilt 1.21.11 ve 26
 
 Mod yalnızca `teslay.com.tr` ile şifreli konuşur; yüzleri çizmek için Mojang'dan skin indirir. Discord hesabını bağlayan anahtar
 `.minecraft/config` içinde durur, kimseyle paylaşma. Kararları mod değil, TeslaY Client ve ana sunucu verir: her mod için
-client'ta ayrıca izin istenir. Bir açık bulursan lütfen önce Discord'dan TeslaY ekibine yaz.
+client'ta ayrıca izin istenir.
+
+**Verilerin nereden geçiyor?** Mod ile client'ın, TeslaY ana sunucusu üzerinden konuşur; böylece kimsenin port açması gerekmez. Oynadığın
+botun oyun verisi ve moda yazdıkların (sohbet, komutlar, `/login` gibi şifreler dahil) oradan yalnızca aktarılır, içeriği kaydedilmez. Yol
+iki yanda da şifrelidir ama uçtan uca değildir: veri ana sunucunun belleğinden (ve önündeki Cloudflare'den) geçer. Bu bağlantı için ana sunucuda yalnızca bağladığın Discord hesabı,
+Minecraft adın ve bağlanma tarihlerin durur; 90 gün kullanılmayan bağlantı silinir.
+
+Bir açık bulursan lütfen önce Discord'dan TeslaY ekibine yaz.
 
 ## Derleme
 
@@ -59,6 +66,11 @@ A bot may be on another Minecraft version than your game: the translators it tak
 
 **Install:** Fabric (Legacy Fabric before 1.13), Quilt, Forge or NeoForge for your Minecraft, the mod file of your version into
 `.minecraft/mods`: the one ending in `-forge` for Forge and NeoForge, the other for Fabric and Quilt. Press **Z** in the game (Options → Controls → "TeslaY Client"), type `/bağla` on Discord and enter the code.
+
+**Where does your data go?** The mod and your client talk through the TeslaY main server, so nobody has to open a port. The game data of the
+bot you play and what you type in the mod (chat, commands and passwords such as `/login` included) are only passed on there; their content
+is not stored. Both legs are encrypted, but not end to end: the data passes through the memory of the main server (and Cloudflare in front of it). For this link the main server keeps only the
+Discord account you linked, your Minecraft name and the dates you connected; a link unused for 90 days is deleted.
 
 **Other versions, on Fabric and Quilt:** 26.1 - 26.4.1, 1.21.11, 1.20.5 - 1.20.6, 1.19.4 and 1.18.2 can play bots of other versions; 1.17.1, 1.16.4 - 1.16.5,
 1.15.2 and 1.14.4 when Minecraft runs on Java 17 or newer; 1.12.2 and 1.8.9 up to 1.21.5. The remaining versions play bots of their own version.
